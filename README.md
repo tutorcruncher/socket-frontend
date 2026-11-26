@@ -6,6 +6,8 @@ TutorCruncher Socket frontend
 [![netlify](https://img.shields.io/website-up-down-green-red/https/tutorcruncher-socket-dev.netlify.com.svg?label=netlify-test)](https://tutorcruncher-socket-dev.netlify.com/)
 
 Javascript application for [TutorCruncher's](https://tutorcruncher.com) web integration.
+
+**Current Manager:** Nobody, as this is being replaced soon.
  
 ## How to use
 
