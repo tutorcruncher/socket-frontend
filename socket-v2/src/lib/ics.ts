@@ -1,37 +1,40 @@
-import type { Appointment } from '@/api/types'
+import { parseTs } from './formatting'
 
 /** Escape per RFC 5545: backslash, semicolon, comma and newline are special. */
 const esc = (s: string) =>
   s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
 
-/** "2026-08-03T09:00:00" (UTC per the API) -> "20260803T090000Z" */
-const stamp = (ts: string) => ts.replace(/[-:]/g, '').replace(/\.\d+$/, '') + 'Z'
+/** An API timestamp -> "20260803T090000Z" */
+const stamp = (ts: string) => parseTs(ts).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+
+/** What a calendar entry needs about a lesson. */
+export interface IcsLesson {
+  id: number
+  start: string
+  finish: string
+  title: string
+  /** Where it is held, or null online. */
+  place: string | null
+}
 
 /**
  * Build an iCalendar file for a booked lesson so parents can add it to their
  * calendar: one of the cheapest ways to cut no-shows.
  */
-export function buildIcs(apt: Appointment, organiser?: string): string {
-  const where =
-    apt.delivery === 'online'
-      ? 'Online'
-      : apt.delivery === 'home_visit'
-        ? 'Your home'
-        : (apt.address?.pretty ?? apt.location ?? '')
-
+export function buildIcs(lesson: IcsLesson, organiser?: string): string {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TutorCruncher//Socket//EN',
+    'PRODID:-//TutorCruncher//Widgets//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:tcs-${apt.id}@tutorcruncher.com`,
-    `DTSTAMP:${stamp(new Date().toISOString().replace(/\.\d+Z$/, ''))}`,
-    `DTSTART:${stamp(apt.start)}`,
-    `DTEND:${stamp(apt.finish)}`,
-    `SUMMARY:${esc(apt.service_name)}`,
-    where ? `LOCATION:${esc(where)}` : '',
+    `UID:tcw-${lesson.id}@tutorcruncher.com`,
+    `DTSTAMP:${stamp(new Date().toISOString())}`,
+    `DTSTART:${stamp(lesson.start)}`,
+    `DTEND:${stamp(lesson.finish)}`,
+    `SUMMARY:${esc(lesson.title)}`,
+    `LOCATION:${esc(lesson.place ?? 'Online')}`,
     organiser ? `ORGANIZER;CN=${esc(organiser)}:MAILTO:noreply@tutorcruncher.com` : '',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -40,13 +43,13 @@ export function buildIcs(apt: Appointment, organiser?: string): string {
     .join('\r\n')
 }
 
-/** Trigger a download of the .ics for an appointment. */
-export function downloadIcs(apt: Appointment, organiser?: string): void {
-  const blob = new Blob([buildIcs(apt, organiser)], { type: 'text/calendar;charset=utf-8' })
+/** Trigger a download of the .ics for a lesson. */
+export function downloadIcs(lesson: IcsLesson, organiser?: string): void {
+  const blob = new Blob([buildIcs(lesson, organiser)], { type: 'text/calendar;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `lesson-${apt.id}.ics`
+  a.download = `lesson-${lesson.id}.ics`
   document.body.appendChild(a)
   a.click()
   a.remove()

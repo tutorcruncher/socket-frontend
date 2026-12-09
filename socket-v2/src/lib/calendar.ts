@@ -1,23 +1,30 @@
+import { getDisplayTimezone, parseTs } from './formatting'
+
 /**
- * Calendar helpers for the appointments month grid.
- *
- * Lesson timestamps arrive as "2026-08-03T09:00:00" and, matching the legacy
- * widget, a lesson's *day* is the raw date part of that string, so grouping and
- * calendar keys use `YYYY-MM-DD` strings throughout.
+ * Calendar helpers for the appointments month grid. Grouping and calendar keys use
+ * `YYYY-MM-DD` strings throughout, each the day a lesson falls on in the display
+ * timezone, so a 7pm lesson in New York isn't filed under the next day's UTC date.
  */
 
-/** "2026-08-03T09:00:00" -> "2026-08-03" */
-export const dayKey = (start: string): string => start.substring(0, 10)
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+
+/** "2026-08-03T18:00:00Z" -> "2026-08-03", in the display timezone. */
+export function dayKey(start: string): string {
+  const tz = getDisplayTimezone()
+  let fmt = dayFormats.get(tz)
+  if (!fmt) {
+    // en-CA formats a date as YYYY-MM-DD.
+    fmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: tz })
+    dayFormats.set(tz, fmt)
+  }
+  return fmt.format(parseTs(start))
+}
 
 /** "2026-08-03" -> "2026-08" */
 export const monthKey = (day: string): string => day.substring(0, 7)
 
-/** Today's date as YYYY-MM-DD in the browser's local timezone. */
-export function todayKey(): string {
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+/** Today's date as YYYY-MM-DD in the display timezone. */
+export const todayKey = (): string => dayKey(new Date().toISOString())
 
 export interface MonthCell {
   /** YYYY-MM-DD, or null for leading/trailing blanks. */

@@ -758,3 +758,11 @@ body {
     transform: none;
   }
 }
+
+/* A demo tab with no widget key configured. */
+.hp-missing {
+  padding: 2rem;
+  border: 1px dashed currentColor;
+  border-radius: 0.75rem;
+  opacity: 0.75;
+}

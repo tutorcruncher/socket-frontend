@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useConfig } from '@/config/context'
-import type { Appointment, ServiceTutor } from '@/api/types'
+import type { Appointment, LessonTutor } from '@/api/types'
 import { cx } from '@/lib/utils'
 import {
   addMonths,
@@ -19,24 +19,23 @@ import {
   ChevronRightIcon,
   CalendarPlusIcon,
   LocationIcon,
-  StarIcon,
 } from '@/components/ui/Icons'
 import { DeliveryBadge } from './DeliveryBadge'
-import { formatDistance, formatDistanceShort } from '@/lib/delivery'
-import { describeTimezone } from '@/lib/formatting'
+import { lessonPlace } from '@/lib/delivery'
+import { describeTimezone, parseTs } from '@/lib/formatting'
 import { ContractorModal } from '@/components/contractors/ContractorModal'
 import { Photo } from '@/components/shared/Photo'
 
 /** How a lesson row is titled: the tutor (linked to their profile) and, when the
- * search covers several subjects, which subject it is. */
+ * search covers several lesson types, which one it is. */
 export interface SlotDescription {
   subject: string | null
-  tutor: ServiceTutor | null
+  tutor: LessonTutor | null
 }
 
 /** Spaces left on a lesson, or null when unlimited. */
 const spacesLeft = (a: Appointment) =>
-  a.attendees_max === null ? null : a.attendees_max - a.attendees_count
+  a.max_spaces === null ? null : Math.max(a.max_spaces - a.spaces_taken, 0)
 
 export const isBookable = (a: Appointment) => spacesLeft(a) !== 0
 
@@ -275,13 +274,13 @@ const TOP_AT_TIME = 5
 /** Hiding only a row or two is not worth a click, so the cap needs this many more. */
 const MIN_HIDDEN = 3
 
-type SortKey = 'recommended' | 'nearest' | 'rating' | 'price'
+type SortKey = 'recommended' | 'spaces' | 'price'
 type Compare = (a: Appointment, b: Appointment) => number
 
-// Lessons with no distance (online, or no location searched) sort after those with one.
-const FAR = Number.MAX_SAFE_INTEGER
-const byDistance: Compare = (a, b) => (a.distance ?? FAR) - (b.distance ?? FAR)
-const byPrice: Compare = (a, b) => (a.price ?? 0) - (b.price ?? 0)
+// Unlimited lessons count as the roomiest.
+const ROOMY = Number.MAX_SAFE_INTEGER
+const bySpaces: Compare = (a, b) => (spacesLeft(b) ?? ROOMY) - (spacesLeft(a) ?? ROOMY)
+const byPrice: Compare = (a, b) => Number(a.price) - Number(b.price)
 
 type Period = 'morning' | 'afternoon' | 'evening'
 const PERIODS: Period[] = ['morning', 'afternoon', 'evening']
@@ -332,7 +331,7 @@ function DaySlots({
       }
       const group = [a]
       seen.set(a.start, group)
-      const hour = Number(hourFmt.format(new Date(`${a.start}Z`)))
+      const hour = Number(hourFmt.format(parseTs(a.start)))
       const period: Period = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'
       groups[period].push({ start: a.start, slots: group })
     }
@@ -361,18 +360,12 @@ function DaySlots({
   const busy = slots.length > BUSY_DAY
   const atTime = busy ? slots.filter((a) => a.start === time) : slots
 
-  // With many tutors free at once, a parent needs the best few first, not a wall of
-  // rows: rank them (nearest when a location was searched, then rating, then price)
-  // and show the top of the list until asked for the rest.
-  const rating = (a: Appointment) => describe(a).tutor?.review_rating ?? 0
-  const byRating: Compare = (a, b) => rating(b) - rating(a)
-  const hasDistance = atTime.some((a) => typeof a.distance === 'number')
-  const hasRating = atTime.some((a) => rating(a) > 0)
+  // With many lessons at once, a parent needs the best few first, not a wall of
+  // rows: rank them (most room, then price) and show the top until asked for the rest.
   const orders: Record<SortKey, Compare[]> = {
-    recommended: hasDistance ? [byDistance, byRating, byPrice] : [byRating, byPrice],
-    nearest: [byDistance, byRating, byPrice],
-    rating: [byRating, byPrice],
-    price: [byPrice, byRating],
+    recommended: [bySpaces, byPrice],
+    spaces: [bySpaces, byPrice],
+    price: [byPrice, bySpaces],
   }
   const ranked =
     busy && atTime.length > 1
@@ -386,12 +379,9 @@ function DaySlots({
       : atTime
   const capped = busy && !showAll && ranked.length >= TOP_AT_TIME + MIN_HIDDEN
   const shown = capped ? ranked.slice(0, TOP_AT_TIME) : ranked
-  const sortKeys: SortKey[] = [
-    'recommended',
-    ...(hasDistance ? (['nearest'] as const) : []),
-    ...(hasRating ? (['rating'] as const) : []),
-    'price',
-  ]
+  // Prices differ only when the lessons are of different types.
+  const samePrice = atTime.every((a) => a.price === atTime[0]?.price)
+  const sortKeys: SortKey[] = samePrice ? ['recommended', 'spaces'] : ['recommended', 'spaces', 'price']
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-3 tw:min-w-0">
@@ -531,6 +521,7 @@ function SlotRow({
   const spaces = spacesLeft(apt)
   const attending = !!attendees && attendees[apt.id] !== undefined
   const full = spaces === 0
+  const place = lessonPlace(apt)
   // Shown in one of two places by row width; the wrapper carries the visibility
   // because the badge's own `inline-flex` would override a `hidden` on it.
   const spacesBadge = (className: string) => (
@@ -580,18 +571,9 @@ function SlotRow({
               >
                 {tutor.name}
               </button>
-              {typeof tutor.review_rating === 'number' && (
-                <span className="tw:inline-flex tw:items-center tw:gap-0.5 tw:ml-2 tw:text-xs tw:font-normal tw:text-muted-dark tw:align-middle">
-                  <StarIcon className="tw:w-3 tw:h-3 tw:text-star" />
-                  <span className="tw:font-medium tw:text-heading">
-                    {tutor.review_rating.toFixed(1)}
-                  </span>
-                  {!!tutor.review_count && <span>({tutor.review_count})</span>}
-                </span>
-              )}
             </>
           ) : (
-            apt.service_name
+            apt.topic || apt.service.name
           )}
         </div>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:mt-1">
@@ -599,22 +581,10 @@ function SlotRow({
           {spacesBadge('tw:hidden tw:@lg:flex tw:shrink-0')}
         </div>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:mt-1">
-          {apt.delivery === 'in_person' && (apt.address?.pretty || apt.location) && (
+          {place && (
             <span className="tw:inline-flex tw:items-center tw:gap-1 tw:text-xs tw:text-muted-dark tw:min-w-0">
               <LocationIcon className="tw:w-3 tw:h-3 tw:shrink-0" />
-              <span className="tw:truncate">{apt.address?.pretty ?? apt.location}</span>
-            </span>
-          )}
-          {apt.delivery === 'home_visit' && typeof apt.travel_radius === 'number' && (
-            <span className="tw:text-xs tw:text-muted-dark tw:whitespace-nowrap">
-              {config.get_text('apt_travels_up_to', {
-                distance: formatDistanceShort(config, apt.travel_radius, { whole: true }),
-              })}
-            </span>
-          )}
-          {typeof apt.distance === 'number' && (
-            <span className="tw:text-xs tw:text-muted-dark tw:whitespace-nowrap">
-              {formatDistance(config, apt.distance)}
+              <span className="tw:truncate">{place}</span>
             </span>
           )}
         </div>
@@ -622,9 +592,7 @@ function SlotRow({
       <div className="tw:flex tw:items-center tw:gap-3 tw:shrink-0 tw:basis-full tw:@lg:basis-auto tw:pt-2 tw:border-t tw:border-default tw:@lg:pt-0 tw:@lg:border-t-0">
         {/* Narrow rows have no room for this beside the details; it leads the price line. */}
         {spacesBadge('tw:flex tw:@lg:hidden tw:mr-auto')}
-        {apt.price !== null && (
-          <span className="tw:font-semibold">{config.format_money(apt.price)}</span>
-        )}
+        <span className="tw:font-semibold">{config.format_money(apt.price)}</span>
         <Button size="small" disabled={full} onClick={() => onBook(apt)}>
           {config.get_text('apt_book_slot')}
         </Button>

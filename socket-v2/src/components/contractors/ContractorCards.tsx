@@ -12,7 +12,8 @@ import {
 } from '@/components/ui/Icons'
 import type { ResolvedConfig } from '@/config/types'
 import { formatDistance } from '@/lib/delivery'
-import { cx } from '@/lib/utils'
+import { parseTs } from '@/lib/formatting'
+import { contractorPath, cx } from '@/lib/utils'
 
 export type DisplayMode = 'grid' | 'list'
 
@@ -61,7 +62,7 @@ export function ViewToggle({
  * is actually matching against.
  */
 function nextAvailableLabel(config: ResolvedConfig, iso: string): string | null {
-  const then = new Date(iso + 'Z')
+  const then = parseTs(iso)
   // A malformed timestamp must not take the whole list down with it: Intl throws
   // on an invalid Date, and this renders once per card.
   if (Number.isNaN(then.getTime())) return null
@@ -82,9 +83,9 @@ function nextAvailableLabel(config: ResolvedConfig, iso: string): string | null 
 }
 
 /**
- * The facts a parent scans before clicking: price, how many people reviewed, and
- * when the tutor is next free (ROADMAP §3.1 / §3.2). Every field is optional: the
- * live API serves none of them yet, so each renders only when present.
+ * The facts a parent scans before clicking: where the tutor is, hours taught, and
+ * (once TutorCruncher serves them, ROADMAP §3.1 / §3.2) price, review count and when
+ * they're next free. Every part renders only when present.
  */
 function ContractorMeta({
   c,
@@ -103,7 +104,8 @@ function ContractorMeta({
   const hasRate = showRate && typeof c.rate_from === 'number'
   const hasCount = showCount && typeof c.review_count === 'number' && c.review_count > 0
   const nextAvailable = c.next_available ? nextAvailableLabel(config, c.next_available) : null
-  if (!hasRate && !hasCount && !nextAvailable && !c.remote) return null
+  const hasPlace = !!c.town || c.distance_km !== null
+  if (!hasRate && !hasCount && !nextAvailable && !c.remote && !hasPlace && !c.hours_taught) return null
 
   return (
     <div className={cx('tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-0.5 tw:text-xs tw:text-muted-dark', className)}>
@@ -124,6 +126,17 @@ function ContractorMeta({
           {config.get_text('delivery_online')}
         </span>
       )}
+      {hasPlace && (
+        <span className="tw:inline-flex tw:items-center tw:gap-1 tw:min-w-0">
+          <LocationIcon className="tw:w-3 tw:h-3 tw:shrink-0" />
+          <span className="tw:truncate">
+            {[c.town, c.distance_km !== null ? formatDistance(config, c.distance_km) : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </span>
+      )}
+      <HoursTaught c={c} />
       {nextAvailable && (
         <span className="tw:inline-flex tw:items-center tw:gap-1 tw:whitespace-nowrap">
           <CalendarPlusIcon className="tw:w-3 tw:h-3 tw:shrink-0" />
@@ -151,7 +164,7 @@ function RateBadge({ c }: { c: ContractorSummary }) {
 /** `★ 4.7 · 3 reviews`: one line, so rating and volume read as a single fact. */
 function InlineRating({ c }: { c: ContractorSummary }) {
   const config = useConfig()
-  if (!config.show_stars || typeof c.review_rating !== 'number') return null
+  if (typeof c.review_rating !== 'number') return null
   const count = c.review_count
   return (
     <span className="tw:inline-flex tw:items-center tw:gap-1 tw:text-xs tw:text-muted-dark">
@@ -166,11 +179,7 @@ function InlineRating({ c }: { c: ContractorSummary }) {
   )
 }
 
-/**
- * Subjects and qualification levels from `skills`. The live list endpoint does not
- * return `skills` (only the per-contractor detail endpoint does), so this renders
- * only where a backend supplies it and is omitted entirely otherwise.
- */
+/** Subjects and qualification levels from `skills`. */
 function SkillSummary({ skills }: { skills: Skill[] | undefined }) {
   if (!skills?.length) return null
   const subjects = skills.map((s) => s.subject).filter(Boolean)
@@ -200,7 +209,7 @@ export function Grid({ contractors }: { contractors: ContractorSummary[] }) {
       {contractors.map((c) => (
         <Link
           key={c.id}
-          to={url(c.link)}
+          to={url(contractorPath(c))}
           className="tw:group tw:flex tw:gap-3 tw:h-full tw:bg-white tw:border tw:border-default tw:rounded-lg tw:shadow-sm tw:p-3 tw:transition-shadow tw:hover:shadow-md tw:outline-none tw:focus-visible:outline-2 tw:focus-visible:outline-link tw:focus-visible:outline-offset-2"
         >
           <Photo
@@ -217,6 +226,7 @@ export function Grid({ contractors }: { contractors: ContractorSummary[] }) {
             </div>
             <InlineRating c={c} />
             <SkillSummary skills={c.skills} />
+            <CardLabels labels={c.labels} />
             <ContractorMeta c={c} className="tw:mt-auto tw:pt-1.5" />
           </div>
         </Link>
@@ -227,8 +237,7 @@ export function Grid({ contractors }: { contractors: ContractorSummary[] }) {
 
 /** `★ 4.7 (3)`: the list's tighter rating form, sitting inline after the name. */
 function CompactRating({ c }: { c: ContractorSummary }) {
-  const config = useConfig()
-  if (!config.show_stars || typeof c.review_rating !== 'number') return null
+  if (typeof c.review_rating !== 'number') return null
   const count = c.review_count
   return (
     <span className="tw:inline-flex tw:items-center tw:gap-0.5 tw:text-xs tw:text-muted-dark tw:shrink-0">
@@ -238,6 +247,30 @@ function CompactRating({ c }: { c: ContractorSummary }) {
       </span>
       {typeof count === 'number' && count > 0 && <span>({count})</span>}
     </span>
+  )
+}
+
+/** "120 hours taught": TutorCruncher's measure of experience, when the widget shows it. */
+function HoursTaught({ c }: { c: ContractorSummary }) {
+  const config = useConfig()
+  if (!c.hours_taught) return null
+  return <span className="tw:whitespace-nowrap">{config.get_text('hours_taught', { hours: c.hours_taught })}</span>
+}
+
+/** The tutor's Client Viewable labels, e.g. "DBS checked". */
+function CardLabels({ labels }: { labels: string[] | undefined }) {
+  if (!labels?.length) return null
+  return (
+    <div className="tw:flex tw:flex-wrap tw:gap-1 tw:mt-1.5">
+      {labels.map((label) => (
+        <span
+          key={label}
+          className="tw:inline-flex tw:items-center tw:rounded-full tw:bg-info tw:text-info tw:px-2 tw:py-0.5 tw:text-xs"
+        >
+          {label}
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -306,7 +339,7 @@ export function List({ contractors }: { contractors: ContractorSummary[] }) {
       {contractors.map((c) => (
         <Link
           key={c.id}
-          to={url(c.link)}
+          to={url(contractorPath(c))}
           className="tw:group tw:flex tw:items-start tw:gap-3 tw:p-3 tw:sm:p-4 tw:transition-colors tw:hover:bg-content tw:outline-none tw:focus-visible:outline-2 tw:focus-visible:outline-offset-[-2px] tw:focus-visible:outline-link"
         >
           <Photo
@@ -321,11 +354,12 @@ export function List({ contractors }: { contractors: ContractorSummary[] }) {
               <CompactRating c={c} />
             </div>
             <SkillChips skills={c.skills} />
-            {c.primary_description && (
+            {c.description && (
               <p className="tw:text-sm tw:text-primary tw:mt-1 tw:line-clamp-2">
-                {stripMarkdown(c.primary_description)}
+                {stripMarkdown(c.description)}
               </p>
             )}
+            <CardLabels labels={c.labels} />
             <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-0.5 tw:mt-1.5 tw:text-xs tw:text-muted-dark">
               {typeof c.rate_from === 'number' && (
                 <span className="tw:font-medium tw:text-heading tw:whitespace-nowrap">
@@ -345,9 +379,10 @@ export function List({ contractors }: { contractors: ContractorSummary[] }) {
                 <span className="tw:inline-flex tw:items-center tw:gap-1 tw:min-w-0">
                   <LocationIcon className="tw:w-3 tw:h-3 tw:shrink-0" />
                   <span className="tw:truncate">{c.town}</span>
-                  {c.distance !== null && <span>· {formatDistance(config, c.distance)}</span>}
+                  {c.distance_km !== null && <span>· {formatDistance(config, c.distance_km)}</span>}
                 </span>
               )}
+              <HoursTaught c={c} />
               <NextAvailable c={c} />
             </div>
           </div>

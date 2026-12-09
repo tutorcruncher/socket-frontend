@@ -1,323 +1,297 @@
-/** Shapes returned by the Socket API. Derived from the legacy app's usage. */
+/**
+ * Shapes served by TutorCruncher's widget API, `/widgets/<public_key>/...`
+ * (TutorCruncher2 `TutorCruncher/widgets/`, see its CLAUDE.md "The response contract").
+ *
+ * Timestamps are ISO 8601 in UTC with a trailing `Z`. Lists are `{count, results}`,
+ * paged with `page` and `page_size`. An error body is `{detail}` or `{field: [messages]}`.
+ */
 
-export interface Subject {
+/** A record a config names, as GET options sends it. */
+export interface NamedRecord {
   id: number
   name: string
-  category?: string
 }
 
-/** A level tutors teach at, from GET /{key}/qual-levels. */
-export interface QualLevel {
-  id: number
-  name: string
+/** The five kinds of widget, in TutorCruncher's terms. */
+export type WidgetKind = 'contractors' | 'services' | 'enquiry' | 'subject_enquiry' | 'packages'
+
+// ---------------------------------------------------------------------------
+// GET options
+// ---------------------------------------------------------------------------
+
+/** An enquiry form's config: which fields show (beyond name and email) and which are required. */
+export interface EnquiryFieldsConfig {
+  /** `client_phone`, `service_recipient_name`, `subject`, `qual_level` or `attr_<machine name>`. */
+  form_fields: string[]
+  required_fields: string[]
 }
+
+export interface ContractorsConfig extends EnquiryFieldsConfig {
+  subject_categories: NamedRecord[]
+  qual_levels: NamedRecord[]
+  labels: NamedRecord[]
+  layout: 'grid' | 'list'
+  sort: 'name' | 'review_rating'
+  description_field: NamedRecord | null
+  show_location_search: boolean
+  show_category_filter: boolean
+  show_stars: boolean
+  show_hours: boolean
+  show_labels: boolean
+  /** `review_rating`, `hours_taught`, `labels`, `skills` and `attr_<machine name>`. */
+  profile_fields: string[]
+  /** The Contact button on each tutor, and its form. */
+  show_contact: boolean
+}
+
+export interface ServicesConfig extends EnquiryFieldsConfig {
+  services: NamedRecord[]
+  layout: 'grid' | 'list'
+  /** "Request another time": the lesson request form. */
+  show_requests: boolean
+  request_categories: NamedRecord[]
+  qual_levels: NamedRecord[]
+}
+
+export interface EnquiryConfig extends EnquiryFieldsConfig {
+  display: 'inline' | 'modal'
+  /** Shown once an enquiry is sent; empty for the default. */
+  thank_you: string
+}
+
+export interface SubjectEnquiryConfig extends EnquiryConfig {
+  request_categories: NamedRecord[]
+  qual_levels: NamedRecord[]
+}
+
+/** A widget's config, by kind. Every key is optional: an old config gains a key when saved. */
+export type WidgetConfig = Partial<
+  ContractorsConfig & ServicesConfig & EnquiryConfig & SubjectEnquiryConfig
+>
+
+/** What every widget on a branch is drawn with. */
+export interface BranchOptions {
+  /** ISO 4217 code, e.g. "GBP". */
+  currency: string
+  /** The branch's IANA timezone. */
+  timezone: string
+  distance_units: 'miles' | 'km'
+  name_display: 'first_name' | 'first_name_initial' | 'full_name' | string
+  gtm_container_id: string | null
+  /** TutorCruncher's page of the branch's Client terms and privacy policy; null when it has neither. */
+  terms_url: string | null
+  /** A services widget's sign-in pop-up; null while the branch's Client login is off. */
+  auth_url: string | null
+  /** Arrives with guest checkout. */
+  manage_url: string | null
+}
+
+export interface WidgetOptions {
+  kind: WidgetKind
+  name: string
+  config: WidgetConfig
+  branch: BranchOptions
+  /** Filled by later release stages: guest checkout, payments, custom code. */
+  guest_booking: unknown | null
+  payment: PaymentConfig | null
+  custom: unknown | null
+  /** The Turnstile captcha frame, on TutorCruncher's domain; null on the editor's preview page. */
+  captcha_url: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Contractors
+// ---------------------------------------------------------------------------
 
 export interface Skill {
   subject: string
+  category: string | null
   qual_levels: string[]
 }
 
-export interface ExtraAttribute {
+export interface CustomField {
   name: string
-  type: 'text_short' | 'text_extended' | string
-  value: string
+  /** AttributeDefinition.attrtype, e.g. `text_short`, `text_extended`, `checkbox`, `select`, `date`. */
+  type: string
+  value: string | number | boolean
 }
 
 /**
- * A written review. **V2 contract: not yet served by the live API.**
- * See ROADMAP §3.1; until the backend ships it, the mock API supplies these.
+ * A tutor on the list. Parts the widget's `show_*` settings switch off are left
+ * out of the response, not sent empty.
  */
+export interface ContractorSummary {
+  id: number
+  name: string
+  town: string | null
+  photo: string | null
+  description: string | null
+  skills?: Skill[]
+  labels?: string[]
+  review_rating?: number | null
+  /** Whole hours. */
+  hours_taught?: number
+  /** Set on a location search: whole kilometres. */
+  distance_km: number | null
+
+  // --- Not served by TutorCruncher yet (ROADMAP §3.1, §3.2): rendered only when present. ---
+  review_count?: number | null
+  rate_from?: number | null
+  remote?: boolean | null
+  next_available?: string | null
+}
+
+/** A tutor's profile: what `profile_fields` ticks, and no distance. */
+export interface Contractor extends Omit<ContractorSummary, 'distance_km'> {
+  custom_fields: CustomField[]
+  /** Not served by TutorCruncher yet (ROADMAP §3.1). */
+  reviews?: Review[]
+}
+
+/** A written review. Not served by TutorCruncher yet (ROADMAP §3.1). */
 export interface Review {
   id: number
   author: string
   rating: number
   body: string
-  /** UTC timestamp without a trailing `Z`, matching the rest of the API. */
   created: string
-  /** Which service the review is about, e.g. "GCSE Maths". Optional. */
   service?: string | null
-}
-
-export interface ContractorSummary {
-  id: number
-  name: string
-  photo: string
-  town: string | null
-  distance: number | null
-  tag_line: string | null
-  primary_description: string | null
-  link: string
-  url: string
-  review_rating: number | null
-  review_duration: number | null
-  /**
-   * How many people reviewed. **V2 contract (ROADMAP §3.1).** Distinct from
-   * `review_duration`, which is hours tutored: a prospect wants the count.
-   */
-  review_count?: number | null
-  /**
-   * Lowest hourly charge rate, in the tenant's currency. **V2 contract (§3.2).**
-   * Render with `config.format_money`.
-   */
-  rate_from?: number | null
-  /** Whether the tutor teaches online. **V2 contract (§3.2).** */
-  remote?: boolean | null
-  /** ISO datetime of the next free slot, or null if none. **V2 contract (§3.2).** */
-  next_available?: string | null
-  skills?: Skill[]
-  extra_attributes?: ExtraAttribute[]
-}
-
-export interface Contractor extends ContractorSummary {
-  skills: Skill[]
-  extra_attributes: ExtraAttribute[]
-  /** Most recent written reviews. **V2 contract (§3.1).** */
-  reviews?: Review[]
-}
-
-export interface LocationInfo {
-  pretty: string | null
-  error: 'rate_limited' | 'no_results' | null
 }
 
 export interface ContractorListResponse {
   count: number
   results: ContractorSummary[]
-  location?: LocationInfo
+  /** Set when the visitor searched a place: `found` is false when it couldn't be found. */
+  location: { text: string; found: boolean } | null
 }
 
-/**
- * How a lesson is delivered. **V2 contract: not yet served by the live API.**
- * See ROADMAP §3.3; until the backend ships it, the mock API supplies these.
- */
-/** Online, at one of the agency's centres, or the tutor travelling to the client's home. */
-export type DeliveryMode = 'online' | 'in_person' | 'home_visit'
-
-/** A geocoded place. Present on in-person lessons; absent for online. */
-export interface Address {
-  /** Display name, e.g. "Ridley Room, 12 Rosebery Ave, London EC1R 4TD". */
-  pretty: string
-  line1?: string
-  city?: string
-  postcode?: string
-  lat: number
-  lng: number
+/** A free slot from GET contractors/<id>/availability. */
+export interface AvailabilitySlot {
+  start: string
+  finish: string
 }
 
-/** Echoed back when the caller searched by location, mirroring /contractors. */
-export interface SearchedLocation {
-  pretty: string | null
-  lat?: number
-  lng?: number
-  error?: 'rate_limited' | 'no_results' | null
+/** GET subjects. */
+export interface Subject {
+  id: number
+  name: string
+  category: string | null
+}
+
+/** GET qual-levels and GET subject-categories. */
+export type QualLevel = NamedRecord
+export type SubjectCategory = NamedRecord
+
+// ---------------------------------------------------------------------------
+// Services and appointments
+// ---------------------------------------------------------------------------
+
+/** Online, or in one of the company's classrooms. Lessons at somebody's home are never listed. */
+export type DeliveryMode = 'online' | 'in_person'
+
+/** One of the company's classrooms. `lat`/`lng` are null until its address is found on the map. */
+export interface Classroom {
+  id: number
+  name: string
+  address: string | null
+  lat: number | null
+  lng: number | null
+}
+
+/** A Job whose lessons a services widget offers. */
+export interface Service {
+  id: number
+  name: string
+  colour: string
+  custom_fields: CustomField[]
+  subject_categories: NamedRecord[]
+  qual_levels: NamedRecord[]
+  /** Whether it has an online lesson to book. */
+  online: boolean
+  /** The classrooms its bookable lessons are in, by name. */
+  classrooms: Classroom[]
+}
+
+export interface ServiceListResponse {
+  count: number
+  results: Service[]
+}
+
+/** A tutor on a lesson: only those with an approved profile. */
+export interface LessonTutor {
+  id: number
+  name: string
+  photo: string | null
 }
 
 export interface Appointment {
   id: number
+  topic: string
   start: string
   finish: string
-  topic: string
-  service_id: number
-  service_name: string
-  service_colour: string
-  price: number | null
-  attendees_max: number | null
-  attendees_count: number
-  link: string
-  /** Free-text venue/room name, e.g. "Latimer Room [Downstairs]". May be empty. */
-  location?: string | null
-  service_extra_attributes?: ExtraAttribute[]
-
-  // --- V2 contract (mocked until the backend ships it) ---
-  /** How the lesson is delivered. Absent on legacy payloads → treated as in_person. */
-  delivery?: DeliveryMode
-  /**
-   * Geocoded place. The venue for `in_person`; for `home_visit`, where the tutor
-   * travels from (an area, not a street address), used only to work out distance.
-   */
-  address?: Address | null
-  /** Metres from the searched location; null when no location was searched. */
-  distance?: number | null
-  /** How far the tutor will travel, in metres. `home_visit` only. */
-  travel_radius?: number | null
+  service: { id: number; name: string; colour: string; custom_fields: CustomField[] }
+  /** Two-decimal string, rounded as an invoice rounds. */
+  price: string
+  /** Null when unlimited. */
+  max_spaces: number | null
+  spaces_taken: number
+  delivery: DeliveryMode
+  /** Null for an online lesson. */
+  classroom: Classroom | null
+  contractors: LessonTutor[]
 }
 
 export interface AppointmentListResponse {
   count: number
   results: Appointment[]
-  /** Echoed geocoding result when `location` was passed. V2 contract. */
-  location?: SearchedLocation | null
 }
 
-/** A bookable lesson type from GET /{key}/services. */
-export interface Service {
-  id: number
+// ---------------------------------------------------------------------------
+// Signed-in clients
+// ---------------------------------------------------------------------------
+
+/** Who signed in, as the sign-in pop-up posts it beside the signed payload. */
+export interface ClientDetails {
   name: string
-  colour: string
-  extra_attributes?: ExtraAttribute[]
-  /** Delivery modes this service is offered in. V2 contract. */
-  delivery_modes?: DeliveryMode[]
-  /** Marketing photo shown in the booking summary rail. V2 contract. */
-  photo?: string | null
-  /** Short blurb shown under the service name in the summary rail. V2 contract. */
-  description?: string | null
-  /**
-   * Subject shared by every tutor's version of this lesson type, so the booking
-   * search can offer "GCSE Maths" once rather than one entry per tutor. V2 contract.
-   */
-  subject?: { id: number; name: string } | null
-  /**
-   * Tutor who teaches this lesson type, when it belongs to one. `photo` puts a face
-   * on each bookable lesson. V2 contract.
-   */
-  contractor?: ServiceTutor | null
+  students: NamedRecord[]
 }
 
-/**
- * The tutor on a lesson type. Rating and review count let a parent choose between
- * many tutors free at the same time. V2 contract.
- */
-export interface ServiceTutor {
-  id: number
-  name: string
-  photo?: string | null
-  review_rating?: number | null
-  review_count?: number | null
-}
-
-export interface ServiceListResponse {
-  count?: number
-  results: Service[]
-}
-
-/** SSO session payload stored in sessionStorage under `_tcs_user_data_`. */
-export interface SsoArgs {
+/** What the pop-up posts to the page, and the widget keeps for the session. */
+export interface SsoSession {
   sso_data: string
-  [key: string]: string
-}
-
-/** Decoded `sso_data`: the signed-in user's name and their students. */
-export interface SessionData {
-  nm: string
-  srs: Record<string, string>
+  signature: string
+  client: ClientDetails
 }
 
 export interface CheckClientResponse {
-  appointment_attendees: Record<number, number[]>
+  credit_balance: { amount: string; currency: string } | null
+  students: Array<NamedRecord & { booked: number[] }>
 }
 
-// ---------------------------------------------------------------------------
-// Payments & booking management: V2 contract (mocked; see ROADMAP §3.5)
-// ---------------------------------------------------------------------------
-
-/** Payment configuration served by /{key}/options. */
-export interface PaymentConfig {
-  /** When false the widget books without taking payment (today's behaviour). */
-  required: boolean
-  provider: 'stripe'
-  /** Stripe publishable key: safe to expose; never the secret key. */
-  publishable_key?: string
-  /** Charge the full lesson price or a fixed deposit. */
-  mode?: 'full' | 'deposit'
-  deposit_amount?: number
-  /** Optional cancellation/refund policy shown at checkout. */
-  cancellation_policy?: string
-  cancellation_policy_url?: string
-}
-
-/** A card the client has previously saved. */
-export interface SavedCard {
-  id: string
-  brand: string
-  last4: string
-  exp_month: number
-  exp_year: number
-}
-
-/** Response to POST /{key}/booking-intent: seat reserved, payment pending. */
-export interface BookingIntent {
-  booking_id: string
-  /** Stripe PaymentIntent client secret; absent when no payment is required. */
-  client_secret?: string
-  amount: number
-  /** ISO timestamp after which the held seat is released. */
-  expires_at: string
-  saved_cards?: SavedCard[]
-}
-
-/** Response to POST /{key}/booking-confirm. */
-export interface BookingConfirmation {
-  booking_id: string
-  status: 'confirmed'
-  appointment: number
-  student_name: string
-  amount_paid: number
-  /** Set when the booking created a new client account. */
-  account_created?: boolean
-  receipt_url?: string
-}
-
-/** An upcoming lesson the signed-in client has booked. */
+/** A place a client's student has on a lesson. */
 export interface ClientBooking {
-  booking_id: string
-  appointment: number
-  service_name: string
-  service_colour: string
-  student_name: string
-  start: string
-  finish: string
-  delivery?: DeliveryMode
-  address?: Address | null
-  price: number | null
-  /** False when the cancellation window has passed. */
-  can_cancel: boolean
-  cancellation_deadline?: string
-  /** Tutor teaching the lesson, when there is one. V2 contract. */
-  contractor?: { id: number; name: string; photo?: string | null } | null
-}
-
-/**
- * A package a client can buy: prepaid account credit, as TutorCruncher's `Package`
- * model has it. The client pays `cost` and receives `cost + bonus_credit` to spend
- * on lessons. **V2 contract: mocked** (TC only sells these to signed-in clients).
- */
-export interface CreditPackage {
   id: number
-  name: string
-  /** One plain sentence for the card. V2 contract: TC has only `description`. */
-  summary?: string | null
-  /** The full description, markdown, for a client who wants to know more. */
-  description?: string | null
-  /** Total the client pays, tax inclusive. */
-  cost: number
-  bonus_credit: number
-  /** Font Awesome name in TC; the widget has no icon font and shows a coloured tile. */
-  icon?: string | null
-  icon_colour?: string | null
+  appointment: {
+    id: number
+    topic: string
+    start: string
+    finish: string
+    service: { id: number; name: string }
+  }
+  student: NamedRecord
+  can_cancel: boolean
+  /** Null while the branch's clients can't cancel. */
+  cancellation_deadline: string | null
 }
 
-export interface PackageListResponse {
-  results: CreditPackage[]
+export interface BookingListResponse {
+  count: number
+  results: ClientBooking[]
 }
 
-/** Response to POST /{key}/package-intent. The amount is the server's, never the client's. */
-export interface PackageIntent {
-  purchase_id: string
-  amount: number
-  client_secret?: string
-  saved_cards?: SavedCard[]
-}
-
-/** Response to POST /{key}/package-confirm. */
-export interface PackageConfirmation {
-  purchase_id: string
-  status: 'paid'
-  package: number
-  amount_paid: number
-  credit_added: number
-  account_created?: boolean
-  receipt_url?: string
-}
+// ---------------------------------------------------------------------------
+// Enquiries
+// ---------------------------------------------------------------------------
 
 export type EnquiryFieldType =
   | 'text'
@@ -327,9 +301,10 @@ export type EnquiryFieldType =
   | 'date'
   | 'datetime'
   | 'integer'
+  | 'decimal'
 
 export interface EnquiryFieldChoice {
-  value: string
+  value: string | number
   display_name: string
 }
 
@@ -338,13 +313,65 @@ export interface EnquiryField {
   field: string
   label: string
   required: boolean
-  help_text?: string
-  help_class?: string
-  max_length?: number
-  choices?: EnquiryFieldChoice[]
-  prefix?: string
+  help_text?: string | null
+  max_length?: number | null
+  choices?: EnquiryFieldChoice[] | null
+  /** `attributes` for a custom field, posted nested under that key. */
+  prefix?: string | null
+  sort_index?: number
 }
 
 export interface EnquiryFormInfo {
   visible: EnquiryField[]
+}
+
+// ---------------------------------------------------------------------------
+// Payments and packages: not served by TutorCruncher yet (ROADMAP §3.5, §3.8).
+// The packages flow runs on the mock layer (`api/mock.ts`) until they are.
+// ---------------------------------------------------------------------------
+
+export interface PaymentConfig {
+  required: boolean
+  provider: 'stripe'
+  publishable_key?: string
+  mode?: 'full' | 'deposit'
+  deposit_amount?: number
+  cancellation_policy?: string
+  cancellation_policy_url?: string
+}
+
+export interface SavedCard {
+  id: string
+  brand: string
+  last4: string
+  exp_month: number
+  exp_year: number
+}
+
+export interface CreditPackage {
+  id: number
+  name: string
+  summary?: string | null
+  description?: string | null
+  cost: number
+  bonus_credit: number
+  icon?: string | null
+  icon_colour?: string | null
+}
+
+export interface PackageIntent {
+  purchase_id: string
+  amount: number
+  client_secret?: string
+  saved_cards?: SavedCard[]
+}
+
+export interface PackageConfirmation {
+  purchase_id: string
+  status: 'paid'
+  package: number
+  amount_paid: number
+  credit_added: number
+  account_created?: boolean
+  receipt_url?: string
 }

@@ -1,111 +1,122 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useApi, useConfig } from '@/config/context'
 import { useEventCallback } from '@/lib/useEventCallback'
-import {
-  applyMockContractorFilters,
-  applyMockFilters,
-  enrichContractor,
-  enrichServices,
-  isMockBusyService,
-  loadMockTutors,
-  mockBusyAppointments,
-  mockPackages,
-  mockReviews,
-  mockTutorProfile,
-  USE_MOCK_API,
-} from './mock'
+import { mockPackages } from './mock'
 import { addMonths, dayKey, monthKey } from '@/lib/calendar'
+import type { AppointmentAuth } from '@/lib/useAppointmentAuth'
 import type {
   Appointment,
   AppointmentListResponse,
+  BookingListResponse,
+  ClientBooking,
   Contractor,
   ContractorListResponse,
   DeliveryMode,
   EnquiryFormInfo,
-  PackageListResponse,
   QualLevel,
-  SearchedLocation,
   ServiceListResponse,
   Subject,
+  SubjectCategory,
 } from './types'
 
-/** GET /{key}/subjects: the list of subjects for the subject filter. */
+/** GET subject-categories: the categories the listed tutors teach, for the filter. */
+export function useSubjectCategories(enabled = true) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['subject-categories'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<SubjectCategory[]>('subject-categories', undefined, { signal })
+      return data
+    },
+  })
+}
+
+/** GET subjects: what a lesson request offers (a subject enquiry, or a services widget's requests). */
 export function useSubjects(enabled = true) {
   const api = useApi()
   const emit = useEventCallback()
   return useQuery({
     queryKey: ['subjects'],
     enabled,
-    queryFn: async () => {
-      const { data } = await api.get<Subject[]>('subjects')
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<Subject[]>('subjects', undefined, { signal })
       emit('get_subjects', data)
       return data
     },
   })
 }
 
-export interface ContractorQueryArgs {
-  subject: number | null
-  page: number
-  location: string | null
-  /** V2 (ROADMAP §3.2): online-only toggle. */
-  remote?: boolean | null
-  /** V2 (ROADMAP §3.2): inclusive hourly-rate bounds. */
-  rateMin?: number | null
-  rateMax?: number | null
+/** GET qual-levels: the levels a widget offers. */
+export function useQualLevels(enabled = true) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['qual-levels'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<QualLevel[]>('qual-levels', undefined, { signal })
+      return data
+    },
+  })
 }
 
-/** GET /{key}/contractors: the filtered, paginated contractor list. */
+export interface ContractorQueryArgs {
+  /** A subject category the visitor chose, among the widget's. */
+  category: number | null
+  page: number
+  /** A place the visitor searched: tutors within 100 km, nearest first. */
+  location: string | null
+}
+
+/** GET contractors: the widget's tutors, sorted as its editor set. */
 export function useContractors(args: ContractorQueryArgs) {
   const api = useApi()
   const config = useConfig()
   const emit = useEventCallback()
   return useQuery({
-    queryKey: ['contractors', args, config.sort_on, config.pagination, config.contractor_filter],
+    queryKey: ['contractors', args, config.pagination],
     queryFn: async ({ signal }) => {
       const { data } = await api.get<ContractorListResponse>(
         'contractors',
         {
-          ...config.contractor_filter,
-          subject: args.subject,
-          pagination: config.pagination,
-          sort: config.sort_on,
-          page: args.page,
+          subject_category: args.category,
           location: args.location,
-          // The live API ignores these; the mock applies them client-side until
-          // the backend ships §3.2. Sending them for real once it does costs nothing.
-          ...(USE_MOCK_API
-            ? {}
-            : { remote: args.remote, rate_min: args.rateMin, rate_max: args.rateMax }),
+          page: args.page,
+          page_size: config.pagination,
         },
         { signal },
       )
       emit('updated_contractors', data)
-      if (!USE_MOCK_API) return data
-      return applyMockContractorFilters(data, {
-        remote: args.remote,
-        rate_min: args.rateMin,
-        rate_max: args.rateMax,
-      })
+      return data
     },
     placeholderData: (prev) => prev,
   })
 }
 
-/** The tenant's tutors, for the mock to attach to services (see `loadMockTutors`). */
-function useMockTutors() {
+/** GET contractors/<id>: a tutor's profile (null on 404). */
+export function useContractor(id: number) {
   const api = useApi()
-  return () =>
-    loadMockTutors(async () => {
-      const { data } = await api.get<ContractorListResponse>('contractors', { pagination: 50 })
-      return data.results
-    })
+  const emit = useEventCallback()
+  return useQuery({
+    queryKey: ['contractor', id],
+    queryFn: async ({ signal }) => {
+      const { status, data } = await api.get<Contractor>(`contractors/${id}`, undefined, {
+        expectedStatuses: [200, 404],
+        signal,
+      })
+      if (status === 404) return null
+      emit('get_contractor_details', data)
+      return data
+    },
+  })
 }
 
-/** GET /{key}/services: the bookable lesson types. */
+/** GET services: the Jobs whose lessons can be booked, with where they're held. */
 export function useServices() {
   const api = useApi()
-  const mockTutors = useMockTutors()
   const emit = useEventCallback()
   return useQuery({
     queryKey: ['services'],
@@ -113,205 +124,127 @@ export function useServices() {
     queryFn: async ({ signal }) => {
       const { data } = await api.get<ServiceListResponse>('services', undefined, { signal })
       emit('get_services', data)
-      return USE_MOCK_API ? enrichServices(data.results, await mockTutors()) : data.results
+      return data.results
     },
   })
 }
 
-// The API caps pagination at 50/page; a calendar needs a wide window, so fetch the
-// first page for the count, then the remaining pages in parallel up to a cap.
+// TutorCruncher caps a page of lessons at 50. A calendar needs a wide window, so
+// fetch the first page for the count, then the rest in parallel up to a cap.
 const PAGE_SIZE = 50
-const MAX_PAGES = 6 // 300 upcoming lessons is plenty for a booking calendar
+const MAX_PAGES = 6 // 300 upcoming lessons is plenty to find the next one
+
+export interface AppointmentFilters {
+  /** Services to include; null for all of the widget's. */
+  serviceIds: number[] | null
+  delivery: DeliveryMode | null
+  /** A classroom's id, for lessons held in it. */
+  classroom: number | null
+}
+
+export const NO_FILTERS: AppointmentFilters = { serviceIds: null, delivery: null, classroom: null }
+
+const filterArgs = (f: AppointmentFilters) => ({
+  services: f.serviceIds?.length ? f.serviceIds.join(',') : undefined,
+  delivery: f.delivery,
+  classroom: f.delivery === 'online' ? undefined : f.classroom,
+})
+
+const filterKey = (f: AppointmentFilters) => [f.serviceIds?.join(',') ?? null, f.delivery, f.classroom]
 
 export interface AppointmentsWindow {
   appointments: Appointment[]
-  /** Total upcoming on the server; > appointments.length when the cap was hit. */
+  /** Total upcoming on the server; more than `appointments` when the cap was hit. */
   total: number
   truncated: boolean
-  /** Geocoding echo when a location was searched. */
-  location: SearchedLocation | null
 }
 
-export interface AppointmentFilters {
-  /** Services to include (every tutor's version of a subject); null for all. */
-  serviceIds: number[] | null
-  delivery: DeliveryMode | null
-  location: string | null
-  /** Search radius in metres. */
-  radius: number | null
+async function fetchPages(
+  api: ReturnType<typeof useApi>,
+  args: Record<string, unknown>,
+  maxPages: number,
+  signal: AbortSignal,
+): Promise<{ appointments: Appointment[]; total: number }> {
+  const page = (n: number) =>
+    api.get<AppointmentListResponse>('appointments', { ...args, page: n, page_size: PAGE_SIZE }, { signal })
+  const first = await page(1)
+  const total = first.data.count
+  const pages = Math.min(Math.ceil(total / PAGE_SIZE), maxPages)
+  const rest = await Promise.all(Array.from({ length: Math.max(pages - 1, 0) }, (_, i) => page(i + 2)))
+  return { appointments: [first, ...rest].flatMap((r) => r.data.results), total }
 }
 
 /**
- * Wide window of upcoming appointments for the booking calendar.
- *
- * `service` filtering is server-side today. `delivery`/`location`/`radius` are the
- * **V2 contract**: the real API will filter server-side; until then the mock layer
- * applies them client-side (see `api/mock.ts`).
+ * Upcoming lessons from today, soonest first: finds the next available lesson and
+ * backs a deep link to one. TutorCruncher leaves out full lessons and any at
+ * somebody's home.
  */
 export function useAppointmentsWindow(filters: AppointmentFilters) {
   const api = useApi()
-  const mockTutors = useMockTutors()
   const emit = useEventCallback()
-  const { serviceIds, delivery, location, radius } = filters
   return useQuery({
-    queryKey: ['appointments-window', serviceIds?.join(',') ?? null, delivery, location, radius],
+    queryKey: ['appointments-window', ...filterKey(filters)],
     staleTime: 60_000,
     queryFn: async ({ signal }): Promise<AppointmentsWindow> => {
-      // Today's API filters by a single `service`. Several services (a subject
-      // taught by many tutors) is the V2 `services` param; the mock fetches
-      // everything and filters client-side instead.
-      const single = serviceIds?.length === 1 ? serviceIds[0] : undefined
-      const args = (page: number) => ({
-        page,
-        pagination: PAGE_SIZE,
-        service: single,
-        // Sent for the real backend; harmlessly ignored by today's API.
-        ...(USE_MOCK_API
-          ? {}
-          : {
-              services: serviceIds && !single ? serviceIds.join(',') : undefined,
-              delivery,
-              location,
-              radius,
-            }),
-      })
-      // The mock's busy subject has no real lessons to fetch.
-      const skipFetch =
-        USE_MOCK_API && !!serviceIds && serviceIds.length > 0 && serviceIds.every(isMockBusyService)
-      let appointments: Appointment[] = []
-      let total = 0
-      let searched: SearchedLocation | null = null
-      if (!skipFetch) {
-        const first = await api.get<AppointmentListResponse>('appointments', args(1), { signal })
-        total = first.data.count
-        const pages = Math.min(Math.ceil(total / PAGE_SIZE), MAX_PAGES)
-        const rest = await Promise.all(
-          Array.from({ length: pages - 1 }, (_, i) =>
-            api.get<AppointmentListResponse>('appointments', args(i + 2), { signal }),
-          ),
-        )
-        appointments = [first, ...rest].flatMap((r) => r.data.results)
-        searched = first.data.location ?? null
-      }
-
-      if (USE_MOCK_API) {
-        const wanted = serviceIds ? new Set(serviceIds) : null
-        const merged = [...appointments, ...mockBusyAppointments(await mockTutors())]
-          .filter((a) => !wanted || wanted.has(a.service_id))
-          .sort((a, b) => a.start.localeCompare(b.start))
-        const mocked = applyMockFilters({ count: merged.length, results: merged }, { delivery, location, radius })
-        // Apply the same cap the real API's pagination imposes, so the UI's
-        // handling of a truncated window can be exercised.
-        total = mocked.results.length
-        appointments = mocked.results.slice(0, PAGE_SIZE * MAX_PAGES)
-        searched = mocked.location ?? null
-      }
-
-      emit('updated_appointments', { count: appointments.length, results: appointments })
-      return {
-        appointments,
-        total,
-        truncated: total > appointments.length,
-        location: searched,
-      }
+      const { appointments, total } = await fetchPages(api, filterArgs(filters), MAX_PAGES, signal)
+      emit('updated_appointments', { count: total, results: appointments })
+      return { appointments, total, truncated: total > appointments.length }
     },
-    // No placeholderData: carrying the previous filter's results over made lessons
-    // visibly appear then swap when a new search resolved. A skeleton is honest.
   })
 }
 
-// A month of a busy subject can run to hundreds of lessons; this is a safety cap,
-// not a window size. Past it, a per-day endpoint is needed (ROADMAP §3.7).
+// A month of a busy Job can run to hundreds of lessons; this is a safety cap.
 const MONTH_MAX_PAGES = 20
 
 /**
- * One calendar month of appointments ("YYYY-MM"), fetched as the visitor pages
- * through the calendar, so later dates are never cut off by a fixed window.
- *
- * `start_after`/`start_before` are the V2 date-range params; today's API ignores
- * them and returns everything from today, so results are also filtered to the
- * month here. That keeps the calendar correct now and cheap once the API filters.
+ * One calendar month ("YYYY-MM") of lessons, fetched as the visitor pages through
+ * the calendar. TutorCruncher reads `start_after`/`start_before` as days in the
+ * branch's timezone, so the range is widened a day each side and the lessons kept
+ * by the day they fall on for the visitor.
  */
 export function useAppointmentsMonth(filters: AppointmentFilters, month: string | null) {
   const api = useApi()
-  const mockTutors = useMockTutors()
-  const { serviceIds, delivery, location, radius } = filters
   return useQuery({
-    queryKey: ['appointments-month', month, serviceIds?.join(',') ?? null, delivery, location, radius],
+    queryKey: ['appointments-month', month, ...filterKey(filters)],
     enabled: month !== null,
     staleTime: 60_000,
     // Keep the previous month on screen while the next loads, rather than a skeleton.
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<Appointment[]> => {
-      const from = `${month}-01`
-      const to = `${addMonths(month!, 1)}-01`
-      const single = serviceIds?.length === 1 ? serviceIds[0] : undefined
-      const args = (page: number) => ({
-        page,
-        pagination: PAGE_SIZE,
-        service: single,
-        start_after: from,
-        start_before: to,
-        ...(USE_MOCK_API
-          ? {}
-          : {
-              services: serviceIds && !single ? serviceIds.join(',') : undefined,
-              delivery,
-              location,
-              radius,
-            }),
-      })
-      const skipFetch =
-        USE_MOCK_API && !!serviceIds && serviceIds.length > 0 && serviceIds.every(isMockBusyService)
-      let appointments: Appointment[] = []
-      if (!skipFetch) {
-        const first = await api.get<AppointmentListResponse>('appointments', args(1), { signal })
-        const pages = Math.min(Math.ceil(first.data.count / PAGE_SIZE), MONTH_MAX_PAGES)
-        const rest = await Promise.all(
-          Array.from({ length: pages - 1 }, (_, i) =>
-            api.get<AppointmentListResponse>('appointments', args(i + 2), { signal }),
-          ),
-        )
-        appointments = [first, ...rest].flatMap((r) => r.data.results)
-      }
-      if (USE_MOCK_API) {
-        const wanted = serviceIds ? new Set(serviceIds) : null
-        const merged = [...appointments, ...mockBusyAppointments(await mockTutors())]
-          .filter((a) => !wanted || wanted.has(a.service_id))
-          .sort((a, b) => a.start.localeCompare(b.start))
-        appointments = applyMockFilters(
-          { count: merged.length, results: merged },
-          { delivery, location, radius },
-        ).results
-      }
+      const dayBefore = (d: Date) => new Date(d.getTime() - 86_400_000).toISOString().substring(0, 10)
+      const dayAfter = (d: Date) => new Date(d.getTime() + 86_400_000).toISOString().substring(0, 10)
+      const from = new Date(`${month}-01T00:00:00Z`)
+      const to = new Date(`${addMonths(month!, 1)}-01T00:00:00Z`)
+      const args = { ...filterArgs(filters), start_after: dayBefore(from), start_before: dayAfter(to) }
+      const { appointments } = await fetchPages(api, args, MONTH_MAX_PAGES, signal)
       return appointments.filter((a) => monthKey(dayKey(a.start)) === month)
     },
   })
 }
 
-/** GET /{key}/contractors/{id}: a single contractor's full profile (null on 404). */
-export function useContractor(id: number) {
+/** GET bookings: the signed-in client's places on lessons still to come. */
+export function useBookings(auth: AppointmentAuth) {
   const api = useApi()
-  const emit = useEventCallback()
+  const signedIn = !!auth.client
   return useQuery({
-    queryKey: ['contractor', id],
-    queryFn: async ({ signal }) => {
-      // The mock's generated tutors have no record on the real API.
-      const generated = USE_MOCK_API ? mockTutorProfile(id) : null
-      if (generated) return generated
-      const { status, data } = await api.get<Contractor>(`contractors/${id}`, undefined, {
-        expectedStatuses: [200, 404],
-        signal,
-      })
-      if (status === 404) return null
-      emit('get_contractor_details', data)
-      if (!USE_MOCK_API) return data
-      return { ...enrichContractor(data), reviews: mockReviews(data.id, data.review_rating) }
+    queryKey: ['bookings', auth.headers['X-Widget-SSO'] ?? null],
+    enabled: signedIn,
+    queryFn: async ({ signal }): Promise<ClientBooking[]> => {
+      try {
+        const { data } = await api.get<BookingListResponse>('bookings', { page_size: 100 }, {
+          headers: auth.headers,
+          signal,
+        })
+        return data.results
+      } catch (e) {
+        auth.handleError(e)
+        throw e
+      }
     },
   })
 }
 
-/** GET /{key}/enquiry: the dynamic enquiry form schema. */
+/** GET enquiry: the widget's form, as its editor set it. */
 export function useEnquiryForm(enabled = true) {
   const api = useApi()
   const emit = useEventCallback()
@@ -327,29 +260,11 @@ export function useEnquiryForm(enabled = true) {
   })
 }
 
-/** GET /{key}/packages: the credit packages the tenant sells. Mocked until served. */
+/** The credit packages the company sells. TutorCruncher doesn't serve these yet: mocked. */
 export function usePackages() {
-  const api = useApi()
   return useQuery({
     queryKey: ['packages'],
     staleTime: 5 * 60_000,
-    queryFn: async ({ signal }) => {
-      if (USE_MOCK_API) return mockPackages()
-      const { data } = await api.get<PackageListResponse>('packages', undefined, { signal })
-      return data.results
-    },
-  })
-}
-
-/** GET /{key}/qual-levels: the levels tutors teach at, for the lesson request. */
-export function useQualLevels() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['qual-levels'],
-    staleTime: 5 * 60_000,
-    queryFn: async ({ signal }) => {
-      const { data } = await api.get<QualLevel[]>('qual-levels', undefined, { signal })
-      return data
-    },
+    queryFn: () => mockPackages(),
   })
 }

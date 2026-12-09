@@ -15,6 +15,7 @@ export function ReviewStep({
   submitLabel,
   note,
   submitting = false,
+  requireTerms = true,
   onBack,
   onContinue,
 }: {
@@ -24,6 +25,8 @@ export function ReviewStep({
   /** What happens about payment when no payment step follows. */
   note?: string
   submitting?: boolean
+  /** Off when there are no terms to accept. */
+  requireTerms?: boolean
   onBack: () => void
   onContinue: () => void
 }) {
@@ -35,7 +38,7 @@ export function ReviewStep({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!accepted) {
+    if (requireTerms && !accepted) {
       setError(config.get_text('apt_must_accept_terms'))
       return
     }
@@ -71,14 +74,16 @@ export function ReviewStep({
 
       {note && <p className="tw:text-sm tw:font-medium">{note}</p>}
 
-      <TermsCheckbox
-        accepted={accepted}
-        onChange={(v) => {
-          setAccepted(v)
-          if (v) setError(null)
-        }}
-        error={error}
-      />
+      {requireTerms && (
+        <TermsCheckbox
+          accepted={accepted}
+          onChange={(v) => {
+            setAccepted(v)
+            if (v) setError(null)
+          }}
+          error={error}
+        />
+      )}
 
       <div className="tw:flex tw:gap-2 tw:pt-2 tw:border-t tw:border-default">
         <Button

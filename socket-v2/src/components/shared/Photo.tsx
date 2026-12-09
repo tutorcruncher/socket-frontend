@@ -31,20 +31,21 @@ function tintFor(name: string): string {
   return TINTS[h % TINTS.length]
 }
 
-/** Contractor photo, prefixing relative paths with the API root. Falls back to an
- *  initials placeholder if the image is missing or fails to load. */
+/** Contractor photo. A path TutorCruncher sends relative (local media, no S3) is on
+ *  the API's own host. Falls back to an initials placeholder if the image is missing
+ *  or fails to load. */
 export function Photo({
   src,
   alt,
   className,
 }: {
-  src: string
+  src: string | null | undefined
   alt: string
   className?: string
 }) {
   const config = useConfig()
   const [failed, setFailed] = useState(false)
-  const photoSrc = src && src.startsWith('/') ? config.api_root + src : src
+  const photoSrc = src && src.startsWith('/') ? new URL(config.api_root).origin + src : src
 
   if (!photoSrc || failed) {
     return (

@@ -19,7 +19,7 @@ export function PackageTile({ pkg, className }: { pkg: CreditPackage; className?
         'tw:flex tw:items-center tw:justify-center tw:w-11 tw:h-11 tw:rounded-lg tw:shrink-0 tw:text-lg tw:font-semibold',
         className,
       )}
-      // Literal white: the tile sits on the package's own colour in every theme.
+      // Literal white: the tile sits on the package's own colour.
       style={{ background: pkg.icon_colour || '#1f374e', color: '#ffffff' }}
     >
       {config.currency?.symbol ?? ''}

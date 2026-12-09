@@ -4,6 +4,37 @@ const intlOptions = Intl.DateTimeFormat().resolvedOptions()
 const locale = intlOptions.locale || 'en-US'
 export const browserTimezone = intlOptions.timeZone || 'UTC'
 
+/**
+ * The timezone lesson days are grouped in, set from the config when a widget mounts.
+ * Every widget on a page shows the visitor's clock, so one value serves them all.
+ */
+let displayTimezone = browserTimezone
+export const setDisplayTimezone = (tz: string) => {
+  displayTimezone = tz
+}
+export const getDisplayTimezone = () => displayTimezone
+
+/**
+ * An API timestamp as a Date. TutorCruncher sends UTC with a trailing `Z`; one
+ * without (the mock's, or a date alone) is read as UTC too.
+ */
+export function parseTs(ts: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(ts) || ts.length <= 10 ? ts : `${ts}Z`)
+}
+
+/** "£" for GBP: the narrow symbol, so a tenant's own currency never reads "US$". */
+export function currencySymbol(code: string): string {
+  try {
+    return (
+      new Intl.NumberFormat(locale, { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+        .formatToParts(0)
+        .find((p) => p.type === 'currency')?.value ?? code
+    )
+  } catch {
+    return code
+  }
+}
+
 /** "Europe/London (BST)": the zone's name with what it is called right now. */
 export function describeTimezone(timezone: string): string {
   try {
@@ -58,7 +89,9 @@ export function get_text(
   return out
 }
 
-export function format_money(this: FormatContext, amount: number): string {
+export function format_money(this: FormatContext, value: number | string): string {
+  // Prices come as two-decimal strings ("45.00"), rounded as TutorCruncher's invoices round.
+  const amount = typeof value === 'string' ? Number(value) : value
   const symbol = this.currency ? this.currency.symbol : ''
   // Grouped thousands (a year's package runs to four figures); pence only when present.
   const digits = amount % 1 === 0 ? 0 : 2
@@ -69,16 +102,15 @@ export function format_money(this: FormatContext, amount: number): string {
 }
 
 export function format_dt(this: FormatContext, ts: string, fmt: DateFormat): string {
-  // Timestamps from the API are always UTC; appending Z lets JS handle the rest.
-  const d = new Date(ts + 'Z')
+  const d = parseTs(ts)
   const options = FORMAT_OPTIONS[fmt]
   if (!options) console.warn('unknown date format:', fmt)
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: this.timezone }).format(d)
 }
 
 export function format_duration(this: FormatContext, ts1: string, ts2: string): string {
-  const d1 = new Date(ts1)
-  const d2 = new Date(ts2)
+  const d1 = parseTs(ts1)
+  const d2 = parseTs(ts2)
   let minutes = Math.round((d1.getTime() - d2.getTime()) / 60000)
   const text = get_text.bind(this)
   if (minutes === 60) return text('diff_1hour')

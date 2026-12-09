@@ -1,15 +1,17 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_SOCKET_API_URL?: string
-  readonly VITE_GRECAPTCHA_KEY?: string
+  /** TutorCruncher's widget API, e.g. http://localhost:8000/widgets. Defaults to production. */
+  readonly VITE_WIDGETS_API_ROOT?: string
   readonly VITE_SENTRY_DSN?: string
   readonly VITE_RELEASE?: string
-  /** Public key + api root used only by the dev demo page. */
-  readonly VITE_DEMO_PUBLIC_KEY?: string
-  readonly VITE_DEMO_API_ROOT?: string
-  /** Mock the V2 appointments contract until the backend serves it ("false" to disable). */
-  readonly VITE_USE_MOCK_API?: string
+  // Dev-only (demo harness), never read by the shipped bundle: one widget key per demo tab.
+  readonly VITE_DEMO_KEY_TUTORS?: string
+  readonly VITE_DEMO_KEY_LESSONS?: string
+  readonly VITE_DEMO_KEY_ENQUIRY?: string
+  readonly VITE_DEMO_KEY_ENQUIRY_MODAL?: string
+  readonly VITE_DEMO_KEY_SUBJECT_ENQUIRY?: string
+  readonly VITE_DEMO_KEY_PACKAGES?: string
 }
 
 interface ImportMeta {

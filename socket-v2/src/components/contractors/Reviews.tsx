@@ -1,3 +1,4 @@
+import { parseTs } from '@/lib/formatting'
 import { useState } from 'react'
 import { useConfig } from '@/config/context'
 import type { Review } from '@/api/types'
@@ -29,7 +30,7 @@ function ReviewStars({ rating }: { rating: number }) {
 
 /** Review dates come from the API: a malformed one must not crash the profile. */
 function formatCreated(config: ResolvedConfig, created: string): string | null {
-  if (Number.isNaN(new Date(created + 'Z').getTime())) return null
+  if (Number.isNaN(parseTs(created).getTime())) return null
   return config.format_dt(created, 'month_year')
 }
 

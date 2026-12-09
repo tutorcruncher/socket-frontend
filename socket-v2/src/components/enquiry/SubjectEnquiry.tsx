@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
-import { useConfig } from '@/config/context'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useConfig, useUrl } from '@/config/context'
 import { useQualLevels, useSubjects } from '@/api/queries'
-import type { DeliveryMode, EnquiryField } from '@/api/types'
-import { DELIVERY_MODES, deliveryLabelKey, needsPostcode } from '@/lib/delivery'
+import type { DeliveryMode } from '@/api/types'
+import { DELIVERY_MODES, deliveryLabelKey } from '@/lib/delivery'
 import { cx } from '@/lib/utils'
 import { FlowLayout, type FlowStep } from '@/components/shared/FlowLayout'
 import { SummaryList, type SummaryRow } from '@/components/shared/SummaryList'
 import { DeliveryToggle } from '@/components/shared/DeliveryToggle'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
 import { Combobox, type ComboboxItem } from '@/components/ui/Combobox'
 import { CheckIcon } from '@/components/ui/Icons'
 import { FIELD_BASE, FIELD_BORDER, FIELD_BORDER_ERROR, FIELD_LABEL } from '@/components/ui/fieldStyles'
@@ -23,12 +25,8 @@ export interface SubjectEnquiryInitial {
   location?: string | null
 }
 
-/**
- * Contact fields, plus any custom field the tenant made required. A tenant's
- * optional custom fields are left out: several repeat what this flow already
- * asks (subject, year group), and the rest belong to the general enquiry form.
- */
-const contactFields = (field: EnquiryField) => !field.prefix || field.required
+/** In person needs to know roughly where the visitor is, to find a tutor near them. */
+const needsPostcode = (m: DeliveryMode | null) => m === 'in_person'
 
 /** Consecutive day indices as "Mon to Wed"; anything shorter is listed. */
 function dayRange(indices: number[], range: (from: string, to: string) => string): string {
@@ -74,11 +72,30 @@ function groupTimes(
   })
 }
 
-/** Mode root for `subject-enquiry`. */
+/** Mode root for a subject enquiry widget shown on the page. */
 export function SubjectEnquiry() {
   return (
     <div className="tcs-root tw:font-body tw:text-primary">
       <SubjectEnquiryFlow />
+    </div>
+  )
+}
+
+/** Mode root for a subject enquiry widget shown in a pop-up, opened by a button. */
+export function SubjectEnquiryButton() {
+  const config = useConfig()
+  const url = useUrl()
+  const navigate = useNavigate()
+  const loc = useLocation()
+  const open = loc.pathname.replace(url(''), '').replace(/^\//, '') === 'request'
+  return (
+    <div className="tcs-root tw:font-body tw:text-primary">
+      <Button onClick={() => navigate(url('request'))}>{config.get_text('req_button')}</Button>
+      {open && (
+        <Modal title={config.name || config.get_text('req_title')} onClose={() => navigate(url(''))} size="lg">
+          <SubjectEnquiryFlow />
+        </Modal>
+      )}
     </div>
   )
 }
@@ -92,9 +109,10 @@ export function SubjectEnquiry() {
  *   details → how to reach them (the tenant's enquiry contact fields)
  *   sent    → what was asked for
  *
- * Posts to `subject-enquiry`, which is mocked (ROADMAP §3.9). It never calls the
- * general `enquiry` endpoint. Rendered without a root so the booking flow can
- * embed it when a search finds nothing suitable.
+ * Posts to TutorCruncher's `subject-enquiry`, which makes a Job with what was asked
+ * for. Its subjects and levels are the widget's own (a subject enquiry's, or a
+ * services widget's "request another time"). Rendered without a root so the
+ * booking flow can embed it when nothing bookable suits.
  */
 export function SubjectEnquiryFlow({
   initial,
@@ -354,12 +372,12 @@ export function SubjectEnquiryFlow({
           <EnquiryForm
             mode="subject"
             endpoint="subject-enquiry"
-            fieldFilter={contactFields}
             extra={{
-              subject: typeof chosen?.id === 'number' ? chosen.id : null,
-              subject_name: chosen?.label ?? null,
+              // A listed subject by id; one carried in from a lesson search, by name.
+              subject: typeof chosen?.id === 'number' ? chosen.id : undefined,
+              subject_name: typeof chosen?.id === 'number' ? undefined : chosen?.label,
               qual_level: level ?? undefined,
-              delivery,
+              delivery: delivery ?? undefined,
               location: needsLocation && location.trim() ? location.trim() : undefined,
               preferred_times: toPreferredTimes(times),
               time_notes: notes.trim() || undefined,
@@ -376,7 +394,9 @@ export function SubjectEnquiryFlow({
           <div className="tw:flex tw:items-center tw:justify-center tw:w-12 tw:h-12 tw:rounded-full tw:bg-success">
             <CheckIcon className="tw:w-5 tw:h-5 tw:text-success" />
           </div>
-          <p className="tw:text-sm tw:text-muted-dark">{config.get_text('req_sent_desc')}</p>
+          <p className="tw:text-sm tw:text-muted-dark tw:whitespace-pre-line">
+            {config.thank_you ?? config.get_text('req_sent_desc')}
+          </p>
           <div className="tw:w-full tw:max-w-md tw:text-left tw:bg-content tw:border tw:border-default tw:rounded-lg tw:p-4">
             <SummaryList rows={rows} />
           </div>

@@ -19,7 +19,6 @@
 
 @import 'tailwindcss/theme.css' layer(theme) prefix(tw);
 @import 'tailwindcss/utilities.css' layer(utilities) prefix(tw);
-@import './themes.css';
 
 /* Host pages often style `:focus-visible` globally, and any unlayered host rule beats
    the layered utilities below, so the host's ring ended up on the widget's controls.
@@ -178,7 +177,7 @@
   }
 
   /* Tint native checkboxes/radios to the widget's own palette: otherwise they
-     render in the browser's default blue, which clashes on themed embeds. The
+     render in the browser's default blue, which clashes with the widget. The
      explicit size stops them shrinking against our 14px label text.
      The colour is literal, not `var(--background-color-primary)`: Tailwind's
      `@theme` consumes namespaced tokens to build utilities and never emits them

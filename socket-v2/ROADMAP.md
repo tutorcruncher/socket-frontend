@@ -12,17 +12,17 @@ website. Its job is turning visitors into **enquiries and bookings**. Prioritise
 
 | Area | State |
 |---|---|
-| Core embed (`window.socket`), config, options merge | ✅ |
+| Core embed (`data-tc-widget` auto-mount, `window.socket`), settings from TutorCruncher's `GET options/` | ✅ on TutorCruncher's widget API |
 | Design system (UI2 tokens, Tailwind v4, scoped to `.tcs-root`) | ✅ |
-| Contractors (`tutors` mode, in-widget grid/list toggle, subject + location filters, pagination, profile modal, stars) | ✅ verified vs live API |
+| Contractors (grid/list, category + location filters, pagination, profile modal, stars, labels, hours taught) | ✅ verified vs TutorCruncher2 |
 | Reviews, rates, availability + online/price filters (§3.1, §3.2) | 🔨 UI built, on mock: awaiting backend |
-| Enquiry (dynamic schema form, plain + modal + contractor-prefilled) | ✅ (captcha not wired: see 2.1) |
-| Subject enquiry with preferred times (§3.9) | 🔨 UI built, on mock: awaiting backend |
+| Enquiry (form from the widget's fields, inline + modal + tutor contact, Turnstile captcha, terms) | ✅ verified vs TutorCruncher2 |
+| Subject enquiry with preferred times (§3.9) | ✅ verified vs TutorCruncher2 |
 | Packages: buy prepaid credit (§3.8) | 🔨 UI built, on mock: awaiting backend |
-| Pay at booking or pay later (§3.5) | 🔨 UI built, on mock: awaiting backend |
-| Appointments (search-first flow: lesson-type + venue search → month calendar with next-available jump → inline booking panel) | ✅ rebuilt & verified vs live API; flow past SSO sign-in untested (needs real credentials) |
+| Pay at booking (§3.5), guest booking (§3.4) | ⏳ TutorCruncher sends `payment` and `guest_booking` as null: lessons are booked signed in and invoiced as usual |
+| Lessons (lesson type + online/classroom search → month calendar → sign in → book; my bookings with cancel) | ✅ verified vs TutorCruncher2, including sign-in, booking and cancelling |
 | Routing (`hash` default, `memory` for plain enquiry; `history` removed) | ✅ |
-| Bundle size | ✅ 243 → **~72 kB gzip** (preact/compat, custom Combobox, no Sentry SDK) |
+| Bundle size | ✅ ~99 kB gzip (preact/compat, custom Combobox, no Sentry SDK) |
 | UX polish (skeletons, photo fallbacks, focus-trap, reduced-motion) | ✅ |
 | Accessibility audit (contrast, focus rings, hit areas, heading order) | ✅ |
 | Tests | ❌ none |
@@ -33,27 +33,19 @@ website. Its job is turning visitors into **enquiries and bookings**. Prioritise
 
 Small, real, and currently broken or missing. Cheapest wins on the board.
 
-### 2.1 reCAPTCHA is not wired: enquiry posts with no token
-`grecaptcha_key` is plumbed through `buildConfig` and a `grecaptcha_missing` string
-exists, but **nothing ever loads or verifies grecaptcha**. Public enquiry forms are
-spam magnets.
-- [ ] Load grecaptcha (v2 checkbox or v3 invisible) when `config.grecaptcha_key` is set
-- [ ] Block submit + show `grecaptcha_missing` when absent
-- [ ] Add a honeypot field as a cheap second layer
-- **Files:** `components/enquiry/EnquiryForm.tsx`, `config/buildConfig.ts`
+### 2.1 Captcha: ✅ DONE
+Enquiries carry a Cloudflare Turnstile token from TutorCruncher's captcha frame
+(`captcha_url`), posted to the page as `tc-turnstile`. See `components/shared/Captcha.tsx`.
 
 ### 2.2 `distance_units`: ✅ DONE
 `/options` returns `distance_units: "miles"` for some tenants (Dino Tutors does); the
 widget used to hardcode km. `lib/delivery.ts` now provides `formatDistance()` /
 `formatDistanceShort()`, used by both the appointments flow and contractor cards.
 
-### 2.3 Analytics is dead: Universal Analytics was sunset (July 2023)
-The legacy widget pushed pageviews/events to `window.ga` (Universal Analytics), which
-Google shut down. v2 dropped it entirely, so **Socket currently reports nothing**.
-- [ ] Emit to GA4 via `gtag`/`dataLayer` if present on the host page
-- [ ] Keep the existing `config.event_callback` hook as the neutral escape hatch
-- [ ] Events: `view_tutor`, `open_enquiry`, `submit_enquiry`, `view_appointment`, `book_appointment`
-- **Files:** new `lib/analytics.ts`, `lib/useEventCallback.ts`
+### 2.3 Analytics: ✅ DONE
+When the branch sets a GTM container (`gtm_container_id`), the widget loads it and
+pushes `tc_widget_<event>` to the `dataLayer`; `config.event_callback` still fires.
+See `lib/analytics.ts`.
 
 ### 2.4 No tests
 - [ ] Vitest for `buildConfig` (options merge, router coercion), formatting, route parsing
@@ -135,7 +127,7 @@ an enquiry carrying tutor and requested time.
 
 ---
 
-### 3.3 Appointment delivery modes + geocoded addresses  🔨 UI BUILT, AWAITING BACKEND
+### 3.3 Appointment delivery modes  ✅ ONLINE AND CLASSROOMS (no home visits or location search on TutorCruncher's API)
 **Status: the frontend is finished and running against a mock.** Set
 `VITE_USE_MOCK_API=false` and delete `src/api/mock.ts` once the API below ships:
 no component or query changes needed.
@@ -342,7 +334,7 @@ per-email/IP rate limiting.
 
 ---
 
-### 3.6 Manage my bookings  🔨 UI BUILT, AWAITING BACKEND
+### 3.6 Manage my bookings  ✅ DONE (signed-in clients)
 **Status: built against the mock store; needs real endpoints.**
 
 Parents can view upcoming lessons and cancel them in the widget, instead of emailing
@@ -459,7 +451,7 @@ balance endpoint, and a rule for part-covered lessons.
 
 ---
 
-### 3.9 Subject enquiry with preferred times  🔨 UI BUILT, AWAITING BACKEND
+### 3.9 Subject enquiry with preferred times  ✅ DONE
 
 **Problem.** A parent who finds no lesson that suits has nowhere to go except the
 general enquiry form, which asks nothing about when they are free.

@@ -12,14 +12,6 @@ export function toMarkdown(t: string | null | undefined): string {
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** Strip dynamic route segments so we can derive the base path of the host page. */
-export const autoUrlRoot = (path: string): string =>
-  path
-    .replace(/\/subject\/\d+-[^/]+$/, '/')
-    .replace(/\/page\/\d+-[^/]+$/, '/')
-    .replace(/\/\d+-[^/]+$/, '/')
-    .replace(/\/enquiry$/, '/')
-
 export const slugify = (text: string): string =>
   text
     .toLowerCase()
@@ -28,6 +20,9 @@ export const slugify = (text: string): string =>
     .replace(/--+/g, '-')
     .replace(/^-+/, '')
     .replace(/-+$/, '')
+
+/** A tutor's link: `#/<id>-<name>`, which the widget builds itself (TutorCruncher sends no slug). */
+export const contractorPath = (c: { id: number; name: string }) => `${c.id}-${slugify(c.name)}`
 
 /** Decide whether text on a coloured background should be light or dark. */
 export function colourContrast(colour: string): 'light' | 'dark' {

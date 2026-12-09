@@ -3,7 +3,7 @@ import type { EnquiryField } from '@/api/types'
 import { cx } from '@/lib/utils'
 import { FIELD_BASE, FIELD_BORDER } from '@/components/ui/fieldStyles'
 
-// The checkout's field styling, so enquiry inputs match it and pick up themes.
+// The checkout's field styling, so enquiry inputs match it.
 const INPUT_CLASS = `tw:w-full ${FIELD_BASE} ${FIELD_BORDER}`
 
 export interface FieldProps {
@@ -60,7 +60,7 @@ function FieldControl({ id, field, value, error, onChange }: FieldProps & { id: 
         <select id={id} value={v} onChange={(e) => onChange(e.target.value)} className={cls}>
           <option value="" />
           {field.choices?.map((c) => (
-            <option key={c.value} value={c.value}>
+            <option key={String(c.value)} value={String(c.value)}>
               {c.display_name}
             </option>
           ))}
@@ -86,6 +86,10 @@ function FieldControl({ id, field, value, error, onChange }: FieldProps & { id: 
       )
     case 'date':
       return <input id={id} type="date" value={v} onChange={(e) => onChange(e.target.value)} className={cls} />
+    case 'decimal':
+      return (
+        <input id={id} type="number" step="any" value={v} onChange={(e) => onChange(e.target.value)} className={cls} />
+      )
     case 'integer':
       return (
         <input
@@ -108,7 +112,7 @@ function FieldControl({ id, field, value, error, onChange }: FieldProps & { id: 
         <input
           id={id}
           type="text"
-          maxLength={field.max_length}
+          maxLength={field.max_length ?? undefined}
           value={v}
           onChange={(e) => onChange(e.target.value)}
           className={cls}

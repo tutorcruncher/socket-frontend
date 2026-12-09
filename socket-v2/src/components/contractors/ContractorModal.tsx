@@ -17,9 +17,9 @@ import { EnquiryForm } from '@/components/enquiry/EnquiryForm'
 
 /**
  * Contractor profile modal, with a toggle between profile and an enquiry form.
- * `profileOnly` drops the rate/availability card and "Contact" action: opened from
- * a lesson being booked, the lesson's own price and time are what apply, and an
- * enquiry would pull the parent out of the booking.
+ * The Contact card shows only on a contractors widget whose editor left "Show a
+ * Contact button" ticked. `profileOnly` drops it too: opened from a lesson being
+ * booked, an enquiry would pull the parent out of the booking.
  */
 export function ContractorModal({
   id,
@@ -65,11 +65,8 @@ export function ContractorModal({
         <h2 className="tw:font-medium tw:font-heading tw:text-lg tw:sm:text-xl tw:m-0 tw:truncate">
           {contractor.name}
         </h2>
-        {contractor.tag_line && (
-          <div className="tw:text-sm tw:text-muted-dark tw:truncate">{contractor.tag_line}</div>
-        )}
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-3 tw:gap-y-0.5 tw:mt-0.5 tw:text-xs tw:text-muted-dark">
-          {config.show_stars && typeof rating === 'number' && (
+          {typeof rating === 'number' && (
             <span className="tw:inline-flex tw:items-center tw:gap-1">
               <StarIcon className="tw:w-3 tw:h-3 tw:text-star tw:shrink-0" />
               <span className="tw:font-medium tw:text-heading">{Math.round(rating * 10) / 10}</span>
@@ -85,6 +82,9 @@ export function ContractorModal({
               {contractor.remote && <span>· {config.get_text('delivery_online')}</span>}
             </span>
           )}
+          {!!contractor.hours_taught && (
+            <span>{config.get_text('hours_taught', { hours: contractor.hours_taught })}</span>
+          )}
         </div>
       </div>
     </div>
@@ -92,7 +92,7 @@ export function ContractorModal({
 
   return (
     <Modal title={contractor.name} header={header} onClose={onClose} size="lg">
-      {profileOnly ? (
+      {profileOnly || !config.show_contact || config.kind !== 'contractors' ? (
         <ContractorDetails contractor={contractor} />
       ) : showEnquiry ? (
         <div className="tw:flex tw:flex-col tw:gap-4">

@@ -19,25 +19,9 @@ export default defineConfig(({ command }) => ({
     // Inline the compiled CSS into the JS bundle so embeds need one <script> only.
     cssInjectedByJs(),
   ],
-  // Dev-only proxy: the socket API enforces an Origin allow-list, so a browser at
-  // localhost is rejected (403). We forward `/socket-api/*` to the real API and strip
-  // the Origin/Referer headers server-side (a no-Origin request is allowed). The demo
-  // points api_root at `/socket-api` so the widget talks to this same-origin proxy.
-  server: {
-    proxy: {
-      '/socket-api': {
-        target: 'https://socket.tutorcruncher.com',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/socket-api/, ''),
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-    },
-  },
+  // The demo runs on 127.0.0.1: TutorCruncher treats localhost:5173 as its widget
+  // editor's read-only preview page, which can't send enquiries or sign in.
+  server: { host: '127.0.0.1' },
   // Library build only applies to `vite build`; `vite dev` uses index.html.
   build:
     command === 'build'

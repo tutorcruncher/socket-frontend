@@ -1,17 +1,25 @@
-import type { PaymentConfig } from '@/api/types'
+import type {
+  BranchOptions,
+  PaymentConfig,
+  WidgetConfig,
+  WidgetKind,
+  WidgetOptions,
+} from '@/api/types'
 
-/** Public configuration for the Socket widget: the second argument to window.socket(). */
+/**
+ * What a widget draws. TutorCruncher decides it from the widget's `kind` (and an
+ * enquiry's `display`): see `modeFor` in buildConfig.
+ */
 export type SocketMode =
   | 'tutors'
   | 'enquiry'
   | 'enquiry-modal'
   | 'subject-enquiry'
+  | 'subject-enquiry-modal'
   | 'appointments'
   | 'packages'
 export type RouterMode = 'hash' | 'memory'
 /** Visual variant. `classic` is the TutorCruncher look; the others adapt to the host page. */
-export type SocketTheme = 'classic' | 'soft' | 'bold' | 'elegant' | 'vivid'
-export const THEMES: SocketTheme[] = ['classic', 'soft', 'bold', 'elegant', 'vivid']
 
 /** A translatable string: either a literal, or a function of replacement values. */
 export type Message = string | ((replacements: Record<string, unknown>) => string)
@@ -21,7 +29,7 @@ export type Messages = Record<string, Message>
 export interface FormatHelpers {
   format_dt: (ts: string, fmt: DateFormat) => string
   format_duration: (ts1: string, ts2: string) => string
-  format_money: (amount: number) => string
+  format_money: (amount: number | string) => string
   get_text: (name: string, replacements?: Record<string, unknown>) => string
 }
 
@@ -39,100 +47,81 @@ export interface Currency {
   code?: string
 }
 
-/** What a caller may pass to window.socket(public_key, config). All optional. */
+/**
+ * What a host page may pass to `window.socket(public_key, config)`. All optional:
+ * TutorCruncher's widget editor decides everything a widget shows, so these only
+ * place and dress it. A snippet (`<div data-tc-widget="pk_...">`) passes none.
+ */
 export interface UserConfig {
-  element?: string
-  mode?: SocketMode
-  /** Which view "tutors" mode opens on. Defaults to the company's display_mode. */
-  display_mode?: 'grid' | 'list'
+  element?: string | Element
   router_mode?: RouterMode
-  /** Visual variant; defaults to `classic`. See styles/themes.css. */
-  theme?: SocketTheme
+  /** TutorCruncher's widget API, e.g. `https://secure.tutorcruncher.com/widgets`. */
   api_root?: string | null
-  url_root?: string
+  /** Tutors per page on the tutor list (TutorCruncher caps it at 100). */
   pagination?: number
-  sort_on?: string
-  show_subject_filter?: boolean
-  show_location_search?: boolean
-  show_labels?: boolean
-  show_stars?: boolean
-  show_hours_reviewed?: boolean
-  labels_include?: string[]
-  labels_exclude?: string[]
-  terms_link?: string
+  /** Where modals portal to. Defaults to a container at the end of <body>. */
   modal_container?: string
+  /** Display timezone; defaults to the visitor's. */
   timezone?: string
-  currency?: Currency
   messages?: Messages
   event_callback?: (name: string, data: unknown) => void
-  /** SSO endpoint used by the appointments booking flow. */
-  auth_url?: string
-  /** Overridable format helpers. */
   format_dt?: FormatHelpers['format_dt']
   format_duration?: FormatHelpers['format_duration']
   format_money?: FormatHelpers['format_money']
   get_text?: FormatHelpers['get_text']
 }
 
-/** Options served by the API's /{public_key}/options endpoint. */
-export interface CompanyOptions {
-  /** Which view the "tutors" mode opens on. The visitor can switch it in-widget. */
-  display_mode: 'grid' | 'list'
-  pagination: number
-  router_mode: RouterMode
-  show_hours_reviewed: boolean
-  show_labels: boolean
-  show_location_search: boolean
-  show_stars: boolean
-  show_subject_filter: boolean
-  sort_on: string
-  currency?: Currency
-  /** SSO endpoint for the appointment booking flow: required by "Book Lesson". */
-  auth_url?: string
-  terms_link?: string
-  distance_units?: 'miles' | 'km'
-  name?: string
-  name_display?: string
-  /** Payment configuration for booking checkout. V2 contract. */
-  payment?: PaymentConfig
-  /** Any future server-side option flows through the generic merge. */
-  [key: string]: unknown
-}
-
 /** Fully-resolved config used internally throughout the app. */
 export interface ResolvedConfig extends FormatHelpers {
   public_key: string
-  element: string
+  element: string | Element
+  kind: WidgetKind
   mode: SocketMode
-  /** Initial grid/list view for the "tutors" mode; the visitor can switch it in-widget. */
-  display_mode: 'grid' | 'list'
   router_mode: RouterMode
-  theme: SocketTheme
   api_root: string
-  url_root: string
-  pagination: number
-  sort_on: string
-  show_subject_filter: boolean
-  show_location_search: boolean
-  show_labels: boolean
-  show_stars: boolean
-  show_hours_reviewed: boolean
-  terms_link?: string
   modal_container?: string
+  /** The widget's name in TutorCruncher, which it can show as its heading. */
+  name: string
+  /** The widget's config from GET options, as its editor saved it. */
+  widget: WidgetConfig
+  branch: BranchOptions
+
+  /** Opening view of the tutor list or lessons; the visitor can switch it. */
+  display_mode: 'grid' | 'list'
+  pagination: number
+  show_stars: boolean
+  show_hours: boolean
+  show_labels: boolean
+  show_location_search: boolean
+  show_category_filter: boolean
+  /** The Contact button on a tutor (contractors) and "request another time" (services). */
+  show_contact: boolean
+  show_requests: boolean
+  /** The message shown once an enquiry is sent, when the editor set one. */
+  thank_you: string | null
+
+  /** The terms a visitor agrees to with an enquiry; unset when the branch has none. */
+  terms_link?: string
+  /** The display timezone: the visitor's, unless the host page set one. */
   timezone: string
-  currency?: Currency
+  currency: Currency
+  distance_units: 'miles' | 'km'
+  /** A services widget's sign-in pop-up. */
   auth_url?: string
-  distance_units?: 'miles' | 'km'
-  name?: string
-  name_display?: string
+  captcha_url?: string
+  /** Arrives with TutorCruncher's payment stage; packages use the mock's meanwhile. */
   payment?: PaymentConfig
+  /** True on TutorCruncher's editor preview page, which may read but never send. */
+  preview: boolean
+
   messages: Messages
-  contractor_filter: { label?: string[]; label_exclude?: string[] }
   event_callback: (name: string, data: unknown) => void
   /** A stable random id for this widget instance (used for DOM/aria ids). */
   random_id: string
-  grecaptcha_key: string
 }
+
+/** What GET options returns, re-exported for the config layer. */
+export type CompanyOptions = WidgetOptions
 
 /** The handle returned from window.socket(...) for external use. */
 export interface SocketInstance {

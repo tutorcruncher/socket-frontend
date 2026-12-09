@@ -71,7 +71,6 @@ export function Packages() {
               client_phone: guest.client_phone || undefined,
             }
           : {}),
-        ...(auth.ssoArgs ?? {}),
       })
       intentRef.current = data
       setSavedCards(data.saved_cards ?? [])
@@ -121,7 +120,7 @@ export function Packages() {
   }
   const intros: Partial<Record<Step, string>> = {
     package: config.get_text('pkg_intro'),
-    details: config.get_text(auth.session ? 'pkg_details_signed_in' : 'pkg_details_intro'),
+    details: config.get_text(auth.client ? 'pkg_details_signed_in' : 'pkg_details_intro'),
     payment: config.get_text('pkg_payment_intro'),
   }
   const inCheckout = step === 'details' || step === 'payment'
@@ -199,11 +198,11 @@ export function Packages() {
           ))}
 
         {step === 'details' &&
-          (auth.session ? (
+          (auth.client ? (
             // A signed-in client has nothing to fill in: confirm whose account it is.
             <div className="tw:flex tw:flex-col tw:gap-4">
               <p className="tw:text-sm">
-                {config.get_text('apt_signed_in_as', { name: auth.session.nm })}
+                {config.get_text('apt_signed_in_as', { name: auth.client.name })}
               </p>
               <Button
                 onClick={() => void startPurchase()}

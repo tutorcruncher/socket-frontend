@@ -1,122 +1,146 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useApi, useConfig } from '@/config/context'
-import type { CheckClientResponse, SessionData, SsoArgs } from '@/api/types'
-import {
-  clearMockBookings,
-  mockAttendees,
-  MOCK_SSO_ARGS,
-  seedMockClientBooking,
-  USE_MOCK_API,
-} from '@/api/mock'
+import type { ApiError } from '@/api/client'
+import type { CheckClientResponse, ClientDetails, SsoSession } from '@/api/types'
 
-const LS_KEY = '_tcs_user_data_'
+/** The message TutorCruncher's sign-in pop-up posts to the page that opened it. */
+const SSO_MESSAGE = 'tc-widget-sso'
 
 export interface AppointmentAuth {
-  /** Signed-in user + their students, or null when signed out. */
-  session: SessionData | null
-  /** Raw SSO args passed to check-client / book-appointment, or null. */
-  ssoArgs: SsoArgs | null
-  /** Map of appointment id -> attendee student ids the user is already on. */
+  /** Who signed in and the students they can book for, or null when signed out. */
+  client: ClientDetails | null
+  /** The `X-Widget-SSO` header every signed-in request carries; empty when signed out. */
+  headers: Record<string, string>
+  /** Lesson id -> ids of the client's students already on it. */
   attendees: Record<number, number[]> | null
+  /** The client's credit, when the company lets clients see it. */
+  credit: { amount: string; currency: string } | null
+  /** False when the company's Client login is off: there is no way to sign in. */
+  canSignIn: boolean
+  /** The browser refused to open the sign-in pop-up. */
+  popupBlocked: boolean
   signin: () => void
   signout: () => void
   refreshAttendees: () => Promise<void>
+  /** Call with a refused request: a 401 means the sign-in ran out, so drop it. */
+  handleError: (err: unknown) => void
 }
 
-function readSession(): { ssoArgs: SsoArgs; session: SessionData } | null {
-  const raw = window.sessionStorage[LS_KEY]
-  if (!raw) return null
+/** The signed payload's expiry, read without trusting it: the server checks the signature. */
+function expiry(ssoData: string): number | null {
   try {
-    const ssoArgs = JSON.parse(raw) as SsoArgs
-    return { ssoArgs, session: JSON.parse(ssoArgs.sso_data) as SessionData }
+    const json = atob(ssoData.replace(/-/g, '+').replace(/_/g, '/'))
+    const exp = (JSON.parse(json) as { exp?: unknown }).exp
+    return typeof exp === 'number' ? exp : null
+  } catch {
+    return null
+  }
+}
+
+const storageKey = (publicKey: string) => `_tcw_sso_${publicKey}`
+
+function readSession(publicKey: string): SsoSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(storageKey(publicKey))
+    if (!raw) return null
+    const session = JSON.parse(raw) as SsoSession
+    const exp = expiry(session.sso_data)
+    // A day-long sign-in that has run out would only earn a 401.
+    if (!exp || exp * 1000 < Date.now()) {
+      window.sessionStorage.removeItem(storageKey(publicKey))
+      return null
+    }
+    return session
   } catch {
     return null
   }
 }
 
 /**
- * Manages the appointment booking SSO session. Auth happens in a popup window
- * (config.auth_url) that posts a JSON SSO payload back via postMessage; we persist
- * it in sessionStorage and use it to look up which lessons the user already attends.
+ * A client's sign-in on a services widget. They sign in on TutorCruncher's own login
+ * page in a pop-up (`branch.auth_url`), which posts a payload signed with the
+ * company's secret key back to this page and closes. The payload travels in the
+ * `X-Widget-SSO` header for a day, and is kept for this tab only (sessionStorage).
  */
 export function useAppointmentAuth(): AppointmentAuth {
   const config = useConfig()
   const api = useApi()
-  const [state, setState] = useState(() => readSession())
-  const [attendees, setAttendees] = useState<Record<number, number[]> | null>(null)
+  const publicKey = config.public_key
+  const [session, setSession] = useState<SsoSession | null>(() => readSession(publicKey))
+  const [check, setCheck] = useState<CheckClientResponse | null>(null)
+  const [popupBlocked, setPopupBlocked] = useState(false)
 
-  const ssoArgs = state?.ssoArgs ?? null
+  const headers = useMemo<Record<string, string>>(
+    (): Record<string, string> =>
+      session ? { 'X-Widget-SSO': `${session.sso_data}.${session.signature}` } : {},
+    [session],
+  )
+
+  const signout = useCallback(() => {
+    window.sessionStorage.removeItem(storageKey(publicKey))
+    setSession(null)
+    setCheck(null)
+  }, [publicKey])
+
+  const handleError = useCallback(
+    (err: unknown) => {
+      if ((err as ApiError | null)?.status === 401) signout()
+    },
+    [signout],
+  )
 
   const refreshAttendees = useCallback(async () => {
-    if (!ssoArgs) return
-    if (USE_MOCK_API) {
-      // The demo client's lessons come from the mock booking store.
-      await seedMockClientBooking()
-      setAttendees(mockAttendees())
-      return
-    }
+    if (!session) return
     try {
-      const { data } = await api.get<CheckClientResponse>('check-client', ssoArgs)
-      setAttendees(data.appointment_attendees)
+      const { data } = await api.get<CheckClientResponse>('check-client', undefined, { headers })
+      setCheck(data)
     } catch (e) {
-      // 401 -> session expired; sign the user out.
-      if ((e as { status?: number }).status === 401) {
-        window.sessionStorage.removeItem(LS_KEY)
-        setState(null)
-        setAttendees(null)
-      }
+      handleError(e)
     }
-  }, [api, ssoArgs])
+  }, [api, headers, session, handleError])
 
   useEffect(() => {
     void refreshAttendees()
   }, [refreshAttendees])
 
   const signin = useCallback(() => {
-    if (USE_MOCK_API) {
-      // Demo sign-in: no SSO popup, straight into the mock client's account.
-      const raw = JSON.stringify(MOCK_SSO_ARGS)
-      window.sessionStorage[LS_KEY] = raw
-      setState({ ssoArgs: MOCK_SSO_ARGS, session: JSON.parse(MOCK_SSO_ARGS.sso_data) as SessionData })
-      return
-    }
+    if (!config.auth_url) return
+    const authOrigin = new URL(config.auth_url, window.location.href).origin
     const onMessage = (event: MessageEvent) => {
-      let parsed: SsoArgs
-      try {
-        parsed = JSON.parse(event.data)
-      } catch {
-        return
-      }
-      ;(event.source as Window | null)?.close?.()
+      if (event.origin !== authOrigin || event.data?.type !== SSO_MESSAGE) return
       window.removeEventListener('message', onMessage)
-      window.sessionStorage[LS_KEY] = event.data
-      try {
-        setState({ ssoArgs: parsed, session: JSON.parse(parsed.sso_data) as SessionData })
-      } catch {
-        /* ignore malformed payloads */
-      }
+      const { sso_data, signature, client } = event.data as SsoSession & { type: string }
+      const next: SsoSession = { sso_data, signature, client }
+      window.sessionStorage.setItem(storageKey(publicKey), JSON.stringify(next))
+      setSession(next)
     }
-    window.addEventListener('message', onMessage, false)
-    window.open(
-      `${config.auth_url}?site=${encodeURIComponent(window.location.href)}`,
-      'Auth',
-      'width=1000,height=700,left=100,top=100,scrollbars,toolbar=0,resizable',
-    )
-  }, [config.auth_url])
+    window.addEventListener('message', onMessage)
+    const url = new URL(config.auth_url, window.location.href)
+    // The pop-up posts only to this origin, and only if it is one of the company's websites.
+    url.searchParams.set('origin', window.location.origin)
+    const popup = window.open(url.toString(), 'tc-widget-sign-in', 'width=520,height=720,left=100,top=100,scrollbars,resizable')
+    setPopupBlocked(!popup)
+  }, [config.auth_url, publicKey])
 
-  const signout = useCallback(() => {
-    if (USE_MOCK_API) clearMockBookings()
-    window.sessionStorage.removeItem(LS_KEY)
-    setState(null)
-    setAttendees(null)
-  }, [])
+  const attendees = useMemo(() => {
+    if (!check) return null
+    const byLesson: Record<number, number[]> = {}
+    for (const student of check.students) {
+      for (const lesson of student.booked) (byLesson[lesson] ??= []).push(student.id)
+    }
+    return byLesson
+  }, [check])
 
   return {
-    session: state?.session ?? null,
-    ssoArgs,
+    client: session?.client ?? null,
+    headers,
     attendees,
+    credit: check?.credit_balance ?? null,
+    canSignIn: !!config.auth_url,
+    popupBlocked,
     signin,
     signout,
     refreshAttendees,
+    handleError,
   }
 }

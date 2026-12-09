@@ -2,8 +2,23 @@
 
 A ground-up rebuild of the embeddable TutorCruncher Socket widget:
 **Vite + React 18 + TypeScript + Tailwind v4**, following the TutorCruncher2
-**UI2** design system. It preserves the original public embed API
-(`window.socket(public_key, config)`) so existing customer integrations keep working.
+**UI2** design system. It talks to TutorCruncher's widget API
+(`/widgets/<public_key>/...`, TutorCruncher2 `TutorCruncher/widgets/`), and each
+widget is set up in TutorCruncher under Settings > Integrations > Widgets.
+
+## Embedding
+
+TutorCruncher's widget editor gives the snippet:
+
+```html
+<script src="https://.../socket.js" async></script>
+<div data-tc-widget="pk_..."></div>
+```
+
+The bundle mounts every `[data-tc-widget]` on the page (and any added later), reads
+the widget's kind and settings from `GET options/`, and draws it. Optional
+attribute: `data-api-root`. A page can also mount one itself with
+`window.socket('pk_...', { element: '#here' })`.
 
 ## Why a rebuild
 
@@ -16,7 +31,7 @@ hand-rolled SCSS. This project modernises that with hooks, a typed API layer
 
 ```
 src/
-  embed.tsx              # Library entry: defines window.socket(), mounts <Root>
+  embed.tsx              # Library entry: mounts [data-tc-widget], defines window.socket()
   main.tsx               # Dev-only harness (tabbed demo); not in the bundle
   styles/socket.css      # Tailwind v4 + UI2 tokens, scoped under .tcs-root
   config/                # Config types, defaults/strings, buildConfig, React context
@@ -30,7 +45,7 @@ src/
     contractors/         # Contractors list/grid, filters, pagination, detail modal
     enquiry/             # Dynamic schema-driven form + plain/modal entry points, and
                          #   the subject enquiry (lesson request with preferred times)
-    appointments/        # Search, calendar, checkout (pay at booking or later), bookings
+    appointments/        # Lessons: search, calendar, signed-in booking, my bookings
     packages/            # Buy prepaid credit: cards, checkout, confirmation
     App.tsx              # Mode router
 ```
@@ -40,12 +55,13 @@ src/
 - **Embeddable, style-isolated.** Tailwind utilities use the `tw:` prefix and the
   reset is scoped to `.tcs-root`, so the widget never leaks styles into (or inherits
   a broken reset from) the host page. Modals portal into a `.tcs-root` container.
-- **Back-compatible API.** `window.socket(public_key, config)` returns
-  `{ goto, config }` exactly like the legacy widget; all config keys and the
-  `messages`/`event_callback` hooks are preserved.
+- **Configured in TutorCruncher.** What a widget shows comes from its settings in
+  TutorCruncher (`GET options/`), not the embed. The embed may still pass
+  `messages`, `event_callback` and the `format_*` hooks; `window.socket()` returns
+  `{ goto, config }`.
 - **Single bundle.** `vite build` emits one `dist/socket.js` (IIFE) with CSS injected
   by JS, so embeds include one `<script>`.
-- **Small bundle (~71 kB gzip).** React is aliased to `preact/compat` and
+- **Small bundle (~99 kB gzip).** React is aliased to `preact/compat` and
   `react-select` was replaced by a custom `Combobox`, cutting the bundle from
   ~243 kB → ~71 kB gzip. `@sentry/react` was swapped for a tiny dependency-free
   error reporter (`lib/errorReporter.ts`).
@@ -57,7 +73,7 @@ src/
 The widget runs on a customer's own server (which has no SPA catch-all), so there are
 two safe `router_mode`s, and **no `history` mode** (it would 404 on a host refresh):
 
-- **`hash`** (default for tutors/appointments/enquiry-modal): deep-links to
+- **`hash`** (default for tutors, lessons and the enquiry modal): deep-links to
   `abc.com/#/2418960-amala-h`. The `#` is never sent to the server, so direct visits
   and refreshes always load `abc.com/` and the widget re-opens the view client-side.
   No host config required, and links are shareable.
@@ -69,58 +85,42 @@ two safe `router_mode`s, and **no `history` mode** (it would 404 on a host refre
 Legacy embeds that still pass `router_mode: 'history'` are coerced to `hash` with a
 console warning, so they keep working (and stop 404-ing on refresh).
 
-## Themes
-
-The widget ships five visual variants, chosen with `theme` in the embed config:
-
-```js
-window.socket('<public key>', { mode: 'appointments', theme: 'soft' })
-```
-
-| Theme     | Intended for                                                                 |
-| --------- | ---------------------------------------------------------------------------- |
-| `classic` | The TutorCruncher look (default): Inter, navy, bordered cards, soft shadows |
-| `soft`    | Consumer sites: large radii, pill buttons, tinted lavender surfaces          |
-| `bold`    | Poster style: 2px black borders, offset shadows, uppercase, yellow actions   |
-| `elegant` | Premium agencies: serif headings, cream surfaces, letterspaced uppercase     |
-| `vivid`   | Modern SaaS: cyan-to-indigo gradients, glowing white panels, bright badges   |
-
-Themes are CSS variable overrides in `src/styles/themes.css`, keyed on a
-`data-tcs-theme` attribute that the embed sets on the mount element (and on the
-modal portal). Tailwind v4 compiles utilities to `var(--tw-…)` references, so a
-new theme is a block of variable values plus a rule or two for the things
-Tailwind inlines (shadows). The demo page has a Theme switcher next to the mode
-tabs; the choice is remembered in `localStorage`.
-
 ## Setup
 
 ```sh
 npm install
-cp .env.example .env   # adjust if needed
-npm run dev            # tabbed demo at http://localhost:5173
-npm run build          # -> dist/socket.js
+cp .env.example .env.local   # API root and the demo's widget keys
+npm run dev                  # tabbed demo at http://127.0.0.1:5173
+npm run build                # -> dist/socket.js
 npm run typecheck
 ```
 
-### Local testing against the live API
+### Local testing against TutorCruncher2
 
-The socket backend enforces an `Origin` allow-list, so a browser at `localhost` is
-rejected (403). `vite.config.ts` includes a dev proxy that forwards `/socket-api/*`
-to `https://socket.tutorcruncher.com` and strips the `Origin`/`Referer` headers. The
-demo points `api_root` at `/socket-api` (`VITE_DEMO_API_ROOT`) so it talks to the
-proxy. Demo key: `9c79f14df986a1ec693c` (Dino Tutors).
+Run TutorCruncher2 on `:8000`, then in its Widget settings tick **Allow localhost**
+and create one widget per demo tab. Put their public keys in `.env.local`
+(`VITE_DEMO_KEY_*`) with `VITE_WIDGETS_API_ROOT=http://localhost:8000/widgets`.
+
+The demo must run on `http://127.0.0.1:5173`, not `localhost:5173`: TutorCruncher
+treats `localhost:5173` as its widget editor's preview page, which may only read
+(no enquiries, no sign-in, no captcha). `npm run dev` binds to 127.0.0.1, and the
+demo redirects a `localhost` visit there.
+
+Signing in to book lessons uses a TutorCruncher Client login in a pop-up; the
+branch's Client login must be on. Enquiries need the Turnstile captcha, which
+TutorCruncher serves; its local site key is Cloudflare's always-pass test key.
 
 ## Status
 
 | Section | State |
 |---|---|
 | Core embed + config + design system | ✅ Done |
-| Contractors (`tutors` mode, in-widget grid/list toggle, subject + location filters, pagination, profile modal, stars) | ✅ Done, verified against live API |
-| Enquiry (dynamic form, plain page, modal button, contractor-prefilled) | ✅ Done (reCAPTCHA wiring is a TODO) |
-| Appointments (search, calendar, inline checkout, pay at booking or later, my bookings) | 🔨 UI built on a mock layer: see ROADMAP §3.3 to §3.7 |
-| Subject enquiry (`subject-enquiry` mode: subject, weekly preferred times, contact) | 🔨 UI built on mock: ROADMAP §3.9 |
-| Packages (`packages` mode: buy prepaid credit) | 🔨 UI built on mock: ROADMAP §3.8 |
-| Bundle optimisation (preact, custom combobox, no Sentry) | ✅ Done: 243 → 71 kB gzip |
+| Tutors (grid/list, category and location filters, pagination, profile modal, contact form) | ✅ On TutorCruncher's API |
+| Enquiry (form from the widget's fields, inline or modal, Turnstile captcha, terms) | ✅ On TutorCruncher's API |
+| Lessons (search by lesson type and online/classroom, calendar, sign in to book, my bookings, cancel) | ✅ On TutorCruncher's API. Guest booking and paying at booking wait on TutorCruncher |
+| Subject enquiry (subject, weekly preferred times, contact; inline or modal) | ✅ On TutorCruncher's API |
+| Packages (buy prepaid credit) | 🔨 UI on a mock layer: TutorCruncher has no packages API yet (ROADMAP §3.8) |
+| Bundle optimisation (preact, custom combobox, no Sentry) | ✅ Done |
 | UX polish (skeletons, photo fallbacks, modal focus-trap, reduced-motion) | ✅ Done |
 
 See **[ROADMAP.md](./ROADMAP.md)** for the prioritised next steps, known gaps, and the
@@ -128,9 +128,10 @@ API fields needed to unlock reviews / pricing / availability.
 
 ### Known follow-ups
 
-- **reCAPTCHA**: enquiry submit posts without a captcha token yet; wire grecaptcha v2/v3.
-- **Appointments booking end-to-end**: the list + booking UI are built and verified;
-  the SSO popup + book POST need a company with `auth_url` configured to test fully.
+- **Editor preview**: TutorCruncher's widget editor frames `localhost:5173/preview.html`
+  and posts the draft config to it (`tc-widget-preview` messages); that page isn't built yet.
+- **Guest booking and payments**: TutorCruncher sends `guest_booking` and `payment` as
+  null for now, so lessons are booked signed in and invoiced as usual.
 - **Tests**: add unit tests (Vitest) for `buildConfig`, formatting, and route parsing.
 - **Further bundle trimming**: per-mode code-split is intentionally skipped to keep the
   single-file embed; TanStack Query/marked/dompurify are the remaining large deps.

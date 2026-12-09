@@ -1,153 +1,138 @@
-import { THEMES, type SocketTheme } from './types'
-import type {
-  CompanyOptions,
-  ResolvedConfig,
-  RouterMode,
-  SocketMode,
-  UserConfig,
-} from './types'
-import { DEFAULT_COMPANY_OPTIONS, MODES, ROUTER_MODES, STRINGS } from './strings'
+import type { ResolvedConfig, RouterMode, SocketMode, UserConfig } from './types'
+import type { WidgetKind, WidgetOptions } from '@/api/types'
+import { ROUTER_MODES, STRINGS } from './strings'
 import {
   browserTimezone,
+  currencySymbol,
   format_dt,
   format_duration,
   format_money,
   get_text,
+  setDisplayTimezone,
   type FormatContext,
 } from '@/lib/formatting'
-import { autoUrlRoot } from '@/lib/utils'
 import { mockPaymentConfig } from '@/api/mock'
 
 const env = import.meta.env
+
+/**
+ * TutorCruncher's widget API. Widget calls go to the main domain, never a company's
+ * custom one. A build for another environment sets `VITE_WIDGETS_API_ROOT`, and an
+ * embed can override it with `api_root` (or `data-api-root` on its element).
+ */
+export const DEFAULT_API_ROOT =
+  env.VITE_WIDGETS_API_ROOT || 'https://app.tutorcruncher.com/widgets'
 
 export interface BuildConfigResult {
   config: ResolvedConfig
   error: string | null
 }
 
+/** What a widget of this kind draws. An enquiry kind's `display` puts it in a pop-up. */
+export function modeFor(kind: WidgetKind, display?: string): SocketMode {
+  switch (kind) {
+    case 'contractors':
+      return 'tutors'
+    case 'services':
+      return 'appointments'
+    case 'enquiry':
+      return display === 'modal' ? 'enquiry-modal' : 'enquiry'
+    case 'subject_enquiry':
+      return display === 'modal' ? 'subject-enquiry-modal' : 'subject-enquiry'
+    case 'packages':
+      return 'packages'
+  }
+}
+
+/** Modes that never navigate keep routing in memory, adding nothing to the host URL. */
+const IN_MEMORY: SocketMode[] = ['enquiry', 'subject-enquiry', 'subject-enquiry-modal', 'packages']
+
 /**
- * Resolve a raw UserConfig into a fully-populated ResolvedConfig, mirroring the
- * behaviour of the legacy `window.socket()` initialiser (mode/router validation,
- * url_root auto-detection, label filters, format helper binding, company options
- * merge). `getCompanyOptions` is injected so this stays pure/testable.
+ * Resolve a widget's GET options and the host page's config into the config the
+ * app runs on. `loadOptions` is injected so the editor's preview page can supply
+ * options from its message instead of the API.
  */
 export async function buildConfig(
   publicKey: string,
   user: UserConfig | undefined,
-  getCompanyOptions: (publicKey: string, apiRoot: string) => Promise<CompanyOptions>,
+  loadOptions: (publicKey: string, apiRoot: string) => Promise<WidgetOptions>,
+  { preview = false } = {},
 ): Promise<BuildConfigResult> {
   const u: UserConfig = user ?? {}
   let error: string | null = null
+  const apiRoot = (u.api_root || DEFAULT_API_ROOT).replace(/\/$/, '')
 
-  let mode: SocketMode = u.mode ?? 'tutors'
-  if (u.mode && !MODES.includes(u.mode)) {
-    error = `invalid mode "${u.mode}", options are: ${MODES.join(', ')}`
-    mode = 'tutors'
-  }
-
-  const apiRoot = u.api_root || env.VITE_SOCKET_API_URL || 'https://socket.tutorcruncher.com'
-
-  let theme: SocketTheme = u.theme ?? 'classic'
-  if (u.theme && !THEMES.includes(u.theme)) {
-    console.warn(`SOCKET: unknown theme "${u.theme}", options are: ${THEMES.join(', ')}`)
-    theme = 'classic'
-  }
-
-  // url_root resolution
-  let urlRoot = u.url_root ?? 'auto'
-  if (urlRoot !== 'auto' && urlRoot[0] !== '/') {
-    error = 'the "url_root" config parameter should start (and probably end) with a slash "/"'
-    urlRoot = '/'
-  }
-  if (urlRoot === 'auto') {
-    urlRoot = autoUrlRoot(window.location.pathname)
-  }
-
-  // router_mode: a plain enquiry form never navigates, so default it to `memory`
-  // (touches the URL not at all); every other mode uses `hash`, which is refresh-safe
-  // on any host. `history` was removed: coerce legacy callers to `hash` so existing
-  // embeds keep working but stop 404-ing on refresh.
-  const requested = u.router_mode as string | undefined
-  // Modes that never navigate keep routing in memory, adding nothing to the host URL.
-  const inMemory = mode === 'enquiry' || mode === 'subject-enquiry' || mode === 'packages'
-  let routerMode: RouterMode = inMemory ? 'memory' : 'hash'
-  if (requested === 'history') {
-    console.warn(
-      'SOCKET: router_mode "history" is no longer supported (it 404s on a host-page refresh); using "hash".',
-    )
-    routerMode = 'hash'
-  } else if (requested) {
-    if (ROUTER_MODES.includes(requested as RouterMode)) {
-      routerMode = requested as RouterMode
-    } else {
-      error = `invalid router mode "${requested}", options are: ${ROUTER_MODES.join(', ')}`
-      routerMode = 'hash'
-    }
-  }
-
-  const contractorFilter: ResolvedConfig['contractor_filter'] = {}
-  if (u.labels_include) contractorFilter.label = u.labels_include
-  if (u.labels_exclude) contractorFilter.label_exclude = u.labels_exclude
-
-  const messages = { ...STRINGS, ...(u.messages ?? {}) }
-  const timezone = u.timezone || browserTimezone
-
-  // Fetch server-side company options, falling back to safe defaults on error.
-  let company: CompanyOptions
+  let options: WidgetOptions | null = null
   try {
-    company = await getCompanyOptions(publicKey, apiRoot)
+    options = await loadOptions(publicKey, apiRoot)
   } catch (e) {
-    error = String(e)
-    company = { ...DEFAULT_COMPANY_OPTIONS }
+    error = e instanceof Error ? e.message : String(e)
+  }
+  const widget = options?.config ?? {}
+  const branch = options?.branch ?? {
+    currency: 'GBP',
+    timezone: browserTimezone,
+    distance_units: 'miles' as const,
+    name_display: 'first_name',
+    gtm_container_id: null,
+    terms_url: null,
+    auth_url: null,
+    manage_url: null,
+  }
+  const kind: WidgetKind = options?.kind ?? 'enquiry'
+  const mode = modeFor(kind, widget.display)
+
+  // `hash` is refresh-safe on any host and lets a tutor's profile be linked to;
+  // `memory` touches the URL not at all. A legacy `history` is read as `hash`.
+  let routerMode: RouterMode = IN_MEMORY.includes(mode) ? 'memory' : 'hash'
+  const requested = u.router_mode as string | undefined
+  if (requested && requested !== 'history') {
+    if (ROUTER_MODES.includes(requested as RouterMode)) routerMode = requested as RouterMode
+    else console.warn(`TutorCruncher widget: unknown router_mode "${requested}", using "${routerMode}"`)
   }
 
-  // Build resolved config: explicit user config wins over company options.
+  const timezone = u.timezone || browserTimezone
+  setDisplayTimezone(timezone)
+
   const config: ResolvedConfig = {
     public_key: publicKey,
     element: u.element ?? '#socket',
+    kind,
     mode,
-    display_mode: u.display_mode ?? company.display_mode ?? 'grid',
     router_mode: routerMode,
     api_root: apiRoot,
-    url_root: urlRoot,
-    pagination: u.pagination ?? company.pagination ?? 100,
-    sort_on: u.sort_on ?? company.sort_on ?? 'name',
-    show_subject_filter: u.show_subject_filter ?? company.show_subject_filter ?? true,
-    show_location_search: u.show_location_search ?? company.show_location_search ?? true,
-    show_labels: u.show_labels ?? company.show_labels ?? true,
-    show_stars: u.show_stars ?? company.show_stars ?? true,
-    show_hours_reviewed: u.show_hours_reviewed ?? company.show_hours_reviewed ?? true,
-    terms_link: u.terms_link ?? company.terms_link,
     modal_container: u.modal_container,
-    theme,
+    name: options?.name ?? '',
+    widget,
+    branch,
+    display_mode: widget.layout ?? (kind === 'services' ? 'list' : 'grid'),
+    pagination: Math.min(u.pagination ?? 100, 100),
+    show_stars: widget.show_stars ?? true,
+    show_hours: widget.show_hours ?? true,
+    show_labels: widget.show_labels ?? true,
+    show_location_search: widget.show_location_search ?? true,
+    show_category_filter: widget.show_category_filter ?? true,
+    show_contact: widget.show_contact ?? true,
+    show_requests: widget.show_requests ?? true,
+    thank_you: widget.thank_you?.trim() || null,
+    terms_link: branch.terms_url ?? undefined,
     timezone,
-    currency: u.currency ?? company.currency,
-    // auth_url is served by /options and is required by the appointment booking flow.
-    auth_url: u.auth_url ?? company.auth_url,
-    distance_units: company.distance_units,
-    name: company.name,
-    name_display: company.name_display,
-    payment: company.payment ?? mockPaymentConfig(),
-    messages,
-    contractor_filter: contractorFilter,
+    currency: { code: branch.currency, symbol: currencySymbol(branch.currency) },
+    distance_units: branch.distance_units === 'km' ? 'km' : 'miles',
+    auth_url: branch.auth_url ?? undefined,
+    captcha_url: options?.captcha_url ?? undefined,
+    // Lessons are invoiced as usual until TutorCruncher's payment stage; only
+    // packages, still on the mock, take a card.
+    payment: options?.payment ?? (kind === 'packages' ? mockPaymentConfig() : undefined),
+    preview,
+    messages: { ...STRINGS, ...(u.messages ?? {}) },
     event_callback: u.event_callback ?? (() => null),
     random_id: Math.random().toString(36).substring(2, 10),
-    grecaptcha_key: env.VITE_GRECAPTCHA_KEY ?? '',
     // placeholders, bound below
     format_dt: format_dt as ResolvedConfig['format_dt'],
     format_duration: format_duration as ResolvedConfig['format_duration'],
     format_money: format_money as ResolvedConfig['format_money'],
     get_text: get_text as ResolvedConfig['get_text'],
-  }
-
-  // Generic passthrough (matches the legacy widget): copy any company option we
-  // haven't already mapped, so a new server-side option is never silently dropped.
-  // Explicit user config and the mappings above always win.
-  const bag = config as unknown as Record<string, unknown>
-  for (const [k, v] of Object.entries(company)) {
-    if (bag[k] === undefined && (u as Record<string, unknown>)[k] === undefined) {
-      bag[k] = v
-    }
   }
 
   // Bind format helpers to the config so they can read currency/timezone/messages.

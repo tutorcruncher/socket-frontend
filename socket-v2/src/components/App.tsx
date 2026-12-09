@@ -2,7 +2,7 @@ import { useConfig } from '@/config/context'
 import { Contractors } from './contractors/Contractors'
 import { PlainEnquiry } from './enquiry/PlainEnquiry'
 import { EnquiryButton } from './enquiry/EnquiryButton'
-import { SubjectEnquiry } from './enquiry/SubjectEnquiry'
+import { SubjectEnquiry, SubjectEnquiryButton } from './enquiry/SubjectEnquiry'
 import { Appointments } from './appointments/Appointments'
 import { Packages } from './packages/Packages'
 import { PoweredBy } from './shared/PoweredBy'
@@ -16,6 +16,8 @@ function Section() {
       return <EnquiryButton />
     case 'subject-enquiry':
       return <SubjectEnquiry />
+    case 'subject-enquiry-modal':
+      return <SubjectEnquiryButton />
     case 'appointments':
       return <Appointments />
     case 'packages':
@@ -42,7 +44,7 @@ export function App() {
       {/* The enquiry-modal mode renders only a button on the host page: a footer
           rule under it would read as a stray divider, and the modal it opens
           already carries the branding. */}
-      {mode !== 'enquiry-modal' && (
+      {mode !== 'enquiry-modal' && mode !== 'subject-enquiry-modal' && (
         <div className="tcs-root tw:font-body">
           <PoweredBy />
         </div>

@@ -23,11 +23,11 @@ const intRange = (v: number) => Array.from({ length: v }, (_, i) => i)
 export function Stars({
   contractor,
 }: {
-  contractor: Pick<ContractorSummary, 'review_rating' | 'review_duration' | 'review_count'>
+  contractor: Pick<ContractorSummary, 'review_rating' | 'hours_taught' | 'review_count'>
 }) {
   const config = useConfig()
   const uid = useId().replace(/:/g, '')
-  if (!config.show_stars || typeof contractor.review_rating !== 'number') return null
+  if (typeof contractor.review_rating !== 'number') return null
 
   const clipId = `tcs-clip-${uid}`
   const strokedId = `tcs-stroked-${uid}`
@@ -47,8 +47,8 @@ export function Stars({
   const comment =
     typeof count === 'number' && count > 0
       ? config.get_text('review_count', { count })
-      : config.show_hours_reviewed && typeof contractor.review_duration === 'number'
-        ? config.get_text('review_hours', { hours: Math.round(contractor.review_duration / 3600) })
+      : typeof contractor.hours_taught === 'number'
+        ? config.get_text('review_hours', { hours: contractor.hours_taught })
         : null
   const starDisplay = `${Math.round(score * 10) / 10} Stars`
 
