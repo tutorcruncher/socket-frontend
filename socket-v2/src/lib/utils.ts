@@ -24,6 +24,15 @@ export const slugify = (text: string): string =>
 /** A tutor's link: `#/<id>-<name>`, which the widget builds itself (TutorCruncher sends no slug). */
 export const contractorPath = (c: { id: number; name: string }) => `${c.id}-${slugify(c.name)}`
 
+/**
+ * The tutor a path inside the widget opens, if any: `123-jane-s`, or `123-jane-s/contact` to open straight on the
+ * contact form. The name is only there to read well, so `123` alone works too.
+ */
+export function parseContractorPath(path: string): { id: number; contact: boolean } | null {
+  const match = path.match(/^(\d+)(?:-[^/]*)?(\/contact)?$/)
+  return match ? { id: parseInt(match[1], 10), contact: !!match[2] } : null
+}
+
 /** Decide whether text on a coloured background should be light or dark. */
 export function colourContrast(colour: string): 'light' | 'dark' {
   let r = 0

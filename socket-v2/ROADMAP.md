@@ -47,8 +47,12 @@ When the branch sets a GTM container (`gtm_container_id`), the widget loads it a
 pushes `tc_widget_<event>` to the `dataLayer`; `config.event_callback` still fires.
 See `lib/analytics.ts`.
 
-### 2.4 No tests
-- [ ] Vitest for `buildConfig` (options merge, router coercion), formatting, route parsing
+### 2.4 Tests: ✅ DONE (logic)
+Vitest covers `buildConfig` (options merge, router coercion), formatting, calendar keys,
+tutor route parsing, the API client's URLs and errors, the editor-origin check and the
+sign-in's expiry (`npm test`). ESLint 9 runs from `eslint.config.js` (`npm run lint`).
+- [ ] Component tests for the booking and enquiry flows (needs a DOM environment)
+- [ ] Run lint, typecheck and tests in CI
 
 ---
 

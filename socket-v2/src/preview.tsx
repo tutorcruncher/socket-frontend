@@ -23,6 +23,7 @@ import type { ResolvedConfig } from './config/types'
 import { buildConfig } from './config/buildConfig'
 import { Root, newQueryClient, type NavRef } from './Root'
 import { exampleApi, EXAMPLE_PROFILE_ID, type PreviewLabels } from './api/example'
+import { isEditorOrigin } from './lib/editorOrigin'
 
 const PREVIEW_MESSAGE = 'tc-widget-preview'
 const READY_MESSAGE = 'tc-widget-preview-ready'
@@ -38,25 +39,6 @@ interface PreviewMessage {
   branch: BranchOptions
   /** The screen the editor's step is about, or null for the widget as a visitor first sees it. */
   screen: 'profile' | 'contact' | 'request' | null
-}
-
-// Origins besides TutorCruncher's own an editor may run on, e.g. a staging server.
-const EXTRA_ORIGINS = [
-  ...(import.meta.env.VITE_PREVIEW_PARENT_ORIGINS ?? '').split(','),
-  ...(import.meta.env.DEV ? ['http://localhost:8000', 'http://127.0.0.1:8000'] : []),
-]
-  .map((o: string) => o.trim().replace(/\/$/, ''))
-  .filter(Boolean)
-
-/** TutorCruncher's own origins (app., secure. and any other subdomain, over https), and those configured. */
-export function isEditorOrigin(origin: string): boolean {
-  if (EXTRA_ORIGINS.includes(origin)) return true
-  try {
-    const { protocol, hostname, port } = new URL(origin)
-    return protocol === 'https:' && !port && (hostname === 'tutorcruncher.com' || hostname.endsWith('.tutorcruncher.com'))
-  } catch {
-    return false
-  }
 }
 
 /** The path that opens a screen the editor asks for. */

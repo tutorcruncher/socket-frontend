@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useConfig, useUrl } from '@/config/context'
 import { useContractors, useSubjectCategories } from '@/api/queries'
-import { slugify } from '@/lib/utils'
+import { parseContractorPath, slugify } from '@/lib/utils'
 import type { SubjectCategory } from '@/api/types'
 import { Grid, List, ViewToggle } from './ContractorCards'
 import { useDisplayMode } from '@/lib/useDisplayMode'
@@ -35,12 +35,11 @@ export function Contractors() {
   const [locationStr, setLocationStr] = useState<string | null>(null)
   const [displayMode, setDisplayMode] = useDisplayMode()
 
-  // Is a contractor modal open? (path begins with a numeric id, e.g. `/123-jane-s`)
+  // Is a contractor modal open? (`/123-jane-s`, or `/123-jane-s/contact` straight on the contact form)
   const stripped = loc.pathname.replace(url(''), '').replace(/^\//, '')
-  const contractorMatch = stripped.match(/^(\d+)(?:-[^/]*)?(\/contact)?$/)
-  const contractorId = contractorMatch ? parseInt(contractorMatch[1], 10) : null
-  // `/123-jane-s/contact` opens straight on the contact form.
-  const contactOpen = !!contractorMatch?.[2]
+  const openTutor = parseContractorPath(stripped)
+  const contractorId = openTutor?.id ?? null
+  const contactOpen = !!openTutor?.contact
 
   // Freeze the list query args while a modal is open so the list behind it
   // doesn't refetch (the contractor URL no longer encodes category/page).

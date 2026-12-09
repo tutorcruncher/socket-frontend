@@ -27,7 +27,7 @@ export interface AppointmentAuth {
 }
 
 /** The signed payload's expiry, read without trusting it: the server checks the signature. */
-function expiry(ssoData: string): number | null {
+export function ssoExpiry(ssoData: string): number | null {
   try {
     const json = atob(ssoData.replace(/-/g, '+').replace(/_/g, '/'))
     const exp = (JSON.parse(json) as { exp?: unknown }).exp
@@ -37,17 +37,20 @@ function expiry(ssoData: string): number | null {
   }
 }
 
-const storageKey = (publicKey: string) => `_tcw_sso_${publicKey}`
+export const storageKey = (publicKey: string) => `_tcw_sso_${publicKey}`
 
-function readSession(publicKey: string): SsoSession | null {
+/** This tab's sign-in for the widget, or null when there is none or it has run out (and is then dropped). */
+export function readSession(publicKey: string, store?: Storage): SsoSession | null {
   try {
-    const raw = window.sessionStorage.getItem(storageKey(publicKey))
+    // Inside the try: reading sessionStorage throws where the browser blocks storage.
+    const storage = store ?? window.sessionStorage
+    const raw = storage.getItem(storageKey(publicKey))
     if (!raw) return null
     const session = JSON.parse(raw) as SsoSession
-    const exp = expiry(session.sso_data)
+    const exp = ssoExpiry(session.sso_data)
     // A day-long sign-in that has run out would only earn a 401.
     if (!exp || exp * 1000 < Date.now()) {
-      window.sessionStorage.removeItem(storageKey(publicKey))
+      storage.removeItem(storageKey(publicKey))
       return null
     }
     return session

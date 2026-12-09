@@ -38,7 +38,7 @@ src/
   styles/socket.css      # Tailwind v4 + UI2 tokens, scoped under .tcs-root
   config/                # Config types, defaults/strings, buildConfig, React context
   api/                   # fetch client, response types, TanStack Query hooks, options
-  lib/                   # formatting, utils (markdown/slug/contrast/groupBy)
+  lib/                   # formatting, calendar, utils, sign-in session, editor-origin check
   components/
     ui/                  # Design-system primitives (Button, Modal, Card, Badge,
                          #   Alert, Spinner, EmptyState, Markdown, Stars, Icons)
@@ -93,9 +93,16 @@ console warning, so they keep working (and stop 404-ing on refresh).
 npm install
 cp .env.example .env.local   # API root and the demo's widget keys
 npm run dev                  # tabbed demo at http://127.0.0.1:5173
-npm run build                # -> dist/socket.js
+npm run build                # -> dist/socket.js and dist/preview.html
 npm run typecheck
+npm run lint                 # ESLint 9 (eslint.config.js): TypeScript and React hooks rules
+npm test                     # Vitest, once; `npm run test:watch` to keep it running
 ```
+
+Tests sit beside the code they cover (`src/**/*.test.ts`) and run in Node with the
+timezone and locale fixed (`vitest.config.ts`). They cover the pure logic: config
+resolution, URL building and error messages, tutor links, date grouping and the month
+grid, money and duration formatting, the editor-origin check and the sign-in's expiry.
 
 ## The editor's preview
 
@@ -158,6 +165,7 @@ API fields needed to unlock reviews / pricing / availability.
 
 - **Guest booking and payments**: TutorCruncher sends `guest_booking` and `payment` as
   null for now, so lessons are booked signed in and invoiced as usual.
-- **Tests**: add unit tests (Vitest) for `buildConfig`, formatting, and route parsing.
+- **Component tests**: the tests cover pure logic only. Rendering flows (booking,
+  enquiry submit) would need a DOM environment and Testing Library.
 - **Further bundle trimming**: per-mode code-split is intentionally skipped to keep the
   single-file embed; TanStack Query/marked/dompurify are the remaining large deps.
