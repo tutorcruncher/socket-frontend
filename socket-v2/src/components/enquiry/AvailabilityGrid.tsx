@@ -44,16 +44,20 @@ export function AvailabilityGrid({
 }) {
   const config = useConfig()
 
+  const allOn = (keys: string[]) => keys.every((k) => value.has(k))
+
   // All on already: clear them. Otherwise turn the rest on.
   const toggle = (keys: string[]) => {
+    const clear = allOn(keys)
     const next = new Set(value)
-    const allOn = keys.every((k) => next.has(k))
     for (const k of keys) {
-      if (allOn) next.delete(k)
+      if (clear) next.delete(k)
       else next.add(k)
     }
     onChange(next)
   }
+  const columnKeys = (period: Period) => DAYS.map((day) => timeKey(day, period))
+  const rowKeys = (day: Day) => PERIODS.map((period) => timeKey(day, period))
 
   const header =
     'tw:rounded tw:cursor-pointer tw:hover:bg-hover tw:outline-none tw:focus-visible:outline-2 tw:focus-visible:outline-link'
@@ -65,11 +69,17 @@ export function AvailabilityGrid({
       className="tw:grid tw:grid-cols-[auto_repeat(3,minmax(0,1fr))] tw:gap-2 tw:items-center"
     >
       <span />
+      {/* A heading ticks its whole column or row, so it is named for that and pressed when all of it is ticked. */}
       {PERIODS.map((period) => (
         <button
           key={period}
           type="button"
-          onClick={() => toggle(DAYS.map((day) => timeKey(day, period)))}
+          aria-pressed={allOn(columnKeys(period))}
+          aria-label={config.get_text('req_times_every_period', {
+            period: config.get_text(`apt_${period}`).toLowerCase(),
+            hours: config.get_text(`req_${period}_hours`),
+          })}
+          onClick={() => toggle(columnKeys(period))}
           className={cx(header, 'tw:flex tw:flex-col tw:items-center tw:py-1 tw:text-xs')}
         >
           <span className="tw:font-medium">{config.get_text(`apt_${period}`)}</span>
@@ -81,7 +91,9 @@ export function AvailabilityGrid({
         <Fragment key={day}>
           <button
             type="button"
-            onClick={() => toggle(PERIODS.map((period) => timeKey(day, period)))}
+            aria-pressed={allOn(rowKeys(day))}
+            aria-label={config.get_text('req_times_whole_day', { day: dayName(i, 'long') })}
+            onClick={() => toggle(rowKeys(day))}
             className={cx(header, 'tw:text-sm tw:font-medium tw:text-left tw:px-1 tw:py-2')}
           >
             <span className="tw:sm:hidden">{dayName(i, 'short')}</span>

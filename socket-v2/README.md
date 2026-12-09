@@ -18,7 +18,7 @@ TutorCruncher's widget editor gives the snippet:
 The bundle mounts every `[data-tc-widget]` on the page (and any added later), reads
 the widget's kind and settings from `GET options/`, and draws it. Optional
 attribute: `data-api-root`. A page can also mount one itself with
-`window.socket('pk_...', { element: '#here' })`.
+`tcWidgets.mount('pk_...', { element: '#here' })` (`window.socket(...)` is the same).
 
 ## Why a rebuild
 

@@ -232,6 +232,9 @@ export const STRINGS: Messages = {
   req_morning_hours: 'before 12',
   req_afternoon_hours: '12 to 5',
   req_evening_hours: 'after 5',
+  // A row or column heading in the grid, which ticks the whole of it: "Every morning (before 12)", "All of Monday".
+  req_times_every_period: 'Every {period} ({hours})',
+  req_times_whole_day: 'All of {day}',
   req_time_notes_label: 'Anything we should know about these times? (optional)',
   req_any_time: 'Any time',
   req_all_day: 'All day',

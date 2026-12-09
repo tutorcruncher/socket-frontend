@@ -27,8 +27,8 @@ export async function mountWidget(
 }
 
 /**
- * Programmatic embed: `window.socket(public_key, {element, ...})`. The
- * snippet TutorCruncher gives companies needs none of this: see `mountAll`.
+ * Programmatic embed: `tcWidgets.mount(public_key, {element, ...})`, also `window.socket(...)` as Socket v1 named it.
+ * The snippet TutorCruncher gives companies needs none of this: see `mountAll`.
  */
 export async function socket(publicKey: string, userConfig: UserConfig = {}): Promise<SocketInstance | undefined> {
   const target = userConfig.element ?? '#socket'
@@ -60,12 +60,12 @@ export function mountAll(root: ParentNode = document): void {
 declare global {
   interface Window {
     socket: typeof socket
-    tcWidgets?: { mountAll: typeof mountAll }
+    tcWidgets?: { mount: typeof socket; mountAll: typeof mountAll }
   }
 }
 
 window.socket = socket
-window.tcWidgets = { mountAll }
+window.tcWidgets = { mount: socket, mountAll }
 
 // The snippet's script is `async`, so the page may or may not have parsed yet.
 if (document.readyState === 'loading') {
