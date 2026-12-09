@@ -23,7 +23,7 @@ export function ContractorDetails({ contractor }: { contractor: Contractor }) {
   const config = useConfig()
   return (
     <div className="tw:flex tw:flex-col tw:gap-4">
-      <Markdown content={contractor.description} />
+      {contractor.description && <Markdown content={contractor.description} />}
 
       {!!contractor.labels?.length && (
         <div className="tw:flex tw:flex-wrap tw:gap-1.5">

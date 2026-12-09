@@ -33,6 +33,8 @@ hand-rolled SCSS. This project modernises that with hooks, a typed API layer
 src/
   embed.tsx              # Library entry: mounts [data-tc-widget], defines window.socket()
   main.tsx               # Dev-only harness (tabbed demo); not in the bundle
+  preview.tsx            # The widget editor's preview page (preview.html)
+  Root.tsx               # A widget: router, query cache, config
   styles/socket.css      # Tailwind v4 + UI2 tokens, scoped under .tcs-root
   config/                # Config types, defaults/strings, buildConfig, React context
   api/                   # fetch client, response types, TanStack Query hooks, options
@@ -95,6 +97,32 @@ npm run build                # -> dist/socket.js
 npm run typecheck
 ```
 
+## The editor's preview
+
+TutorCruncher's widget editor frames `preview.html?kind=<kind>[&key=<public key>]`
+and posts it the unsaved settings on every change, and on every step:
+
+```
+{type: 'tc-widget-preview', version: 1, kind, name, key, config, labels, branch, screen}
+```
+
+The page draws the widget from those settings and example data (`api/example.ts`,
+which follows the API's rules for what a card, profile and form show). It never
+calls the API, never sends a form and never signs anyone in. `screen` opens the
+part the editor's step is about: `profile` and `contact` (a tutor), `request` (a
+lesson request). It asks for the settings with `tc-widget-preview-ready` once it
+is listening.
+
+It accepts messages only from its parent frame on `https://*.tutorcruncher.com`,
+plus any origins in `VITE_PREVIEW_PARENT_ORIGINS` (and TutorCruncher2 on
+`localhost:8000` under `npm run dev`). Wherever it is published, the host must send
+a `Content-Security-Policy: frame-ancestors` naming only TutorCruncher's origins.
+
+`npm run dev` serves it at `http://localhost:5173/preview.html`, which is
+TutorCruncher2's default `WIDGETS_PREVIEW_URL`. `npm run build` writes
+`dist/preview.html` and its assets beside `dist/socket.js`; the example data is in
+the preview's own script, not in `socket.js`.
+
 ### Local testing against TutorCruncher2
 
 Run TutorCruncher2 on `:8000`, then in its Widget settings tick **Allow localhost**
@@ -128,8 +156,6 @@ API fields needed to unlock reviews / pricing / availability.
 
 ### Known follow-ups
 
-- **Editor preview**: TutorCruncher's widget editor frames `localhost:5173/preview.html`
-  and posts the draft config to it (`tc-widget-preview` messages); that page isn't built yet.
 - **Guest booking and payments**: TutorCruncher sends `guest_booking` and `payment` as
   null for now, so lessons are booked signed in and invoiced as usual.
 - **Tests**: add unit tests (Vitest) for `buildConfig`, formatting, and route parsing.

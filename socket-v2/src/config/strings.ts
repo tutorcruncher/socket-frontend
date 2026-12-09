@@ -154,6 +154,8 @@ export const STRINGS: Messages = {
   apt_signin_to_book: 'Sign in to book',
   apt_signin_needed: 'Sign in with your account to book a place on this lesson.',
   apt_signin_unavailable: 'Online booking is not available. Please contact us to book this lesson.',
+  preview_no_send: 'This is a preview, so nothing is sent. On your website this sends the form.',
+  preview_no_signin: 'This is a preview, so nobody can sign in here. On your website this opens your client login.',
   apt_signin_popup_blocked: 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.',
   apt_credit: '{amount} credit',
   apt_classroom_label: 'Where',

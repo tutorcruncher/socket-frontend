@@ -37,8 +37,10 @@ export function Contractors() {
 
   // Is a contractor modal open? (path begins with a numeric id, e.g. `/123-jane-s`)
   const stripped = loc.pathname.replace(url(''), '').replace(/^\//, '')
-  const contractorMatch = stripped.match(/^(\d+)(?:-|$)/)
+  const contractorMatch = stripped.match(/^(\d+)(?:-[^/]*)?(\/contact)?$/)
   const contractorId = contractorMatch ? parseInt(contractorMatch[1], 10) : null
+  // `/123-jane-s/contact` opens straight on the contact form.
+  const contactOpen = !!contractorMatch?.[2]
 
   // Freeze the list query args while a modal is open so the list behind it
   // doesn't refetch (the contractor URL no longer encodes category/page).
@@ -137,7 +139,12 @@ export function Contractors() {
       <Pagination page={page} hasMore={hasMore} onChange={(p) => navigate(pageUrl(selectedCategory, p))} />
 
       {contractorId !== null && (
-        <ContractorModal id={contractorId} onClose={() => navigate(lastListUrlRef.current)} />
+        <ContractorModal
+          key={`${contractorId}${contactOpen ? '-contact' : ''}`}
+          id={contractorId}
+          contact={contactOpen}
+          onClose={() => navigate(lastListUrlRef.current)}
+        />
       )}
     </div>
   )

@@ -53,7 +53,10 @@ export function SignInCard({ auth }: { auth: AppointmentAuth }) {
     <div className="tw:flex tw:flex-col tw:items-start tw:gap-3">
       <p className="tw:text-sm tw:text-muted-dark">{config.get_text('apt_signin_help')}</p>
       <Button onClick={auth.signin}>{config.get_text('apt_signin_to_book')}</Button>
-      {auth.popupBlocked && <Alert variant="warning">{config.get_text('apt_signin_popup_blocked')}</Alert>}
+      {auth.signinNote === 'popup_blocked' && (
+        <Alert variant="warning">{config.get_text('apt_signin_popup_blocked')}</Alert>
+      )}
+      {auth.signinNote === 'preview' && <Alert variant="info">{config.get_text('preview_no_signin')}</Alert>}
     </div>
   )
 }

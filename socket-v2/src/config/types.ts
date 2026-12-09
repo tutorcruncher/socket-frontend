@@ -55,7 +55,7 @@ export interface Currency {
 export interface UserConfig {
   element?: string | Element
   router_mode?: RouterMode
-  /** TutorCruncher's widget API, e.g. `https://secure.tutorcruncher.com/widgets`. */
+  /** TutorCruncher's widget API, e.g. `https://app.tutorcruncher.com/widgets`. */
   api_root?: string | null
   /** Tutors per page on the tutor list (TutorCruncher caps it at 100). */
   pagination?: number

@@ -25,14 +25,17 @@ export function ContractorModal({
   id,
   onClose,
   profileOnly = false,
+  contact = false,
 }: {
   id: number
   onClose: () => void
   profileOnly?: boolean
+  /** Open on the contact form rather than the profile. */
+  contact?: boolean
 }) {
   const config = useConfig()
   const { data: contractor, isLoading } = useContractor(id)
-  const [showEnquiry, setShowEnquiry] = useState(false)
+  const [showEnquiry, setShowEnquiry] = useState(contact)
 
   if (isLoading) {
     return (

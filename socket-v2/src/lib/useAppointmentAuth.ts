@@ -17,8 +17,8 @@ export interface AppointmentAuth {
   credit: { amount: string; currency: string } | null
   /** False when the company's Client login is off: there is no way to sign in. */
   canSignIn: boolean
-  /** The browser refused to open the sign-in pop-up. */
-  popupBlocked: boolean
+  /** Why the last sign-in didn't open: the browser blocked the pop-up, or it's the editor's preview. */
+  signinNote: 'popup_blocked' | 'preview' | null
   signin: () => void
   signout: () => void
   refreshAttendees: () => Promise<void>
@@ -68,7 +68,7 @@ export function useAppointmentAuth(): AppointmentAuth {
   const publicKey = config.public_key
   const [session, setSession] = useState<SsoSession | null>(() => readSession(publicKey))
   const [check, setCheck] = useState<CheckClientResponse | null>(null)
-  const [popupBlocked, setPopupBlocked] = useState(false)
+  const [signinNote, setSigninNote] = useState<AppointmentAuth['signinNote']>(null)
 
   const headers = useMemo<Record<string, string>>(
     (): Record<string, string> =>
@@ -104,6 +104,10 @@ export function useAppointmentAuth(): AppointmentAuth {
   }, [refreshAttendees])
 
   const signin = useCallback(() => {
+    if (config.preview) {
+      setSigninNote('preview')
+      return
+    }
     if (!config.auth_url) return
     const authOrigin = new URL(config.auth_url, window.location.href).origin
     const onMessage = (event: MessageEvent) => {
@@ -119,8 +123,8 @@ export function useAppointmentAuth(): AppointmentAuth {
     // The pop-up posts only to this origin, and only if it is one of the company's websites.
     url.searchParams.set('origin', window.location.origin)
     const popup = window.open(url.toString(), 'tc-widget-sign-in', 'width=520,height=720,left=100,top=100,scrollbars,resizable')
-    setPopupBlocked(!popup)
-  }, [config.auth_url, publicKey])
+    setSigninNote(popup ? null : 'popup_blocked')
+  }, [config.auth_url, config.preview, publicKey])
 
   const attendees = useMemo(() => {
     if (!check) return null
@@ -136,8 +140,9 @@ export function useAppointmentAuth(): AppointmentAuth {
     headers,
     attendees,
     credit: check?.credit_balance ?? null,
-    canSignIn: !!config.auth_url,
-    popupBlocked,
+    // The preview shows sign-in as a visitor sees it, though it can't sign anyone in.
+    canSignIn: !!config.auth_url || config.preview,
+    signinNote,
     signin,
     signout,
     refreshAttendees,

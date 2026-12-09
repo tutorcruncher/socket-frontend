@@ -13,17 +13,20 @@ const SocketContext = createContext<SocketContextValue | null>(null)
 
 export function SocketProvider({
   config,
+  makeApi = createApi,
   children,
 }: {
   config: ResolvedConfig
+  /** Replaces the network, as the editor's preview does with example data. */
+  makeApi?: (config: ResolvedConfig) => Api
   children: ReactNode
 }) {
   const value = useMemo<SocketContextValue>(() => {
-    const api = createApi(config)
+    const api = makeApi(config)
     // hash and memory routing both resolve against a '/' base.
     const url = (path?: string) => '/' + (path || '')
     return { config, api, url }
-  }, [config])
+  }, [config, makeApi])
 
   return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>
 }

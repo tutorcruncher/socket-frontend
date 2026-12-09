@@ -1,66 +1,24 @@
-import { StrictMode, useEffect, type MutableRefObject } from 'react'
 import { render } from 'react-dom'
-import { HashRouter, MemoryRouter, useNavigate } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import './styles/socket.css'
-import type { ResolvedConfig, SocketInstance, UserConfig } from './config/types'
-import type { WidgetOptions } from './api/types'
+import type { SocketInstance, UserConfig } from './config/types'
 import { buildConfig } from './config/buildConfig'
 import { getWidgetOptions } from './api/options'
-import { SocketProvider } from './config/context'
-import { App } from './components/App'
-import { ErrorView } from './components/shared/ErrorView'
+import { Root, type NavRef } from './Root'
 import { installErrorReporter } from './lib/errorReporter'
 import { loadGtm } from './lib/analytics'
 
 installErrorReporter()
 
-type NavRef = MutableRefObject<((path: string) => void) | null>
-
-/** Captures react-router's navigate so the returned instance can expose goto(). */
-function NavBridge({ navRef }: { navRef: NavRef }) {
-  const navigate = useNavigate()
-  useEffect(() => {
-    navRef.current = (path: string) => navigate('/' + path)
-    return () => {
-      navRef.current = null
-    }
-  }, [navigate, navRef])
-  return null
-}
-
-function Root({ config, error, navRef }: { config: ResolvedConfig; error: string | null; navRef: NavRef }) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
-  })
-  // `memory` keeps routing entirely in memory (no URL change); `hash` is refresh-safe on any host.
-  const Router = config.router_mode === 'memory' ? MemoryRouter : HashRouter
-  return (
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <Router>
-          <NavBridge navRef={navRef} />
-          <SocketProvider config={config}>{error ? <ErrorView>{error}</ErrorView> : <App />}</SocketProvider>
-        </Router>
-      </QueryClientProvider>
-    </StrictMode>
-  )
-}
-
-/**
- * Mount a widget into `el`. `loadOptions` defaults to TutorCruncher's GET options;
- * the editor's preview page passes the unsaved settings it is sent instead.
- */
+/** Mount a widget into `el`, drawn from TutorCruncher's GET options. */
 export async function mountWidget(
   el: Element,
   publicKey: string,
   userConfig: UserConfig = {},
-  { loadOptions = getWidgetOptions, preview = false }: { loadOptions?: (key: string, apiRoot: string) => Promise<WidgetOptions>; preview?: boolean } = {},
 ): Promise<SocketInstance> {
-  const { config, error } = await buildConfig(publicKey, { ...userConfig, element: el }, loadOptions, { preview })
+  const { config, error } = await buildConfig(publicKey, { ...userConfig, element: el }, getWidgetOptions)
   el.classList.add('tcs-root')
-  if (!preview && !error) loadGtm(config.branch.gtm_container_id)
+  if (!error) loadGtm(config.branch.gtm_container_id)
 
   const navRef: NavRef = { current: null }
   // preact/compat exposes the legacy render(vnode, container) API (not createRoot).

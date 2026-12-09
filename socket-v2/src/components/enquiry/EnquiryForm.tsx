@@ -97,6 +97,12 @@ export function EnquiryForm({
       }
     }
     if (config.terms_link && !agreedTerms) missing[TERMS] = config.get_text('apt_must_accept_terms')
+    // The editor's preview checks the form as a visitor's would be, then sends nothing.
+    if (config.preview) {
+      setErrors(missing)
+      if (Object.keys(missing).length === 0) setTopError(config.get_text('preview_no_send'))
+      return
+    }
     if (!config.captcha_url) {
       setTopError(config.get_text('captcha_unavailable'))
       return
