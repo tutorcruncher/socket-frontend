@@ -8,6 +8,7 @@ import type {
   Appointment,
   AppointmentListResponse,
   BookingListResponse,
+  ClassroomDistancesResponse,
   ClientBooking,
   Contractor,
   ContractorListResponse,
@@ -125,6 +126,25 @@ export function useServices() {
       const { data } = await api.get<ServiceListResponse>('services', undefined, { signal })
       emit('get_services', data)
       return data.results
+    },
+  })
+}
+
+/**
+ * GET classroom-distances: each classroom's distance from where the visitor typed.
+ * Each search costs TutorCruncher a lookup, so it runs only once they search, and
+ * an answer is kept for the visit.
+ */
+export function useClassroomDistances(location: string | null) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['classroom-distances', location],
+    enabled: !!location,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<ClassroomDistancesResponse>('classroom-distances', { location }, { signal })
+      return data
     },
   })
 }

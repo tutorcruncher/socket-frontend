@@ -217,6 +217,17 @@ export interface ServiceListResponse {
   results: Service[]
 }
 
+/**
+ * GET classroom-distances?location=: how far each classroom the widget offers is
+ * from where the visitor typed, nearest first. Distances, never the place's
+ * coordinates. `location` is null when nothing was looked up (blank text, or
+ * fewer than two classrooms on the map).
+ */
+export interface ClassroomDistancesResponse {
+  location: { text: string; found: boolean } | null
+  classrooms: { id: number; distance_km: number }[]
+}
+
 /** A tutor on a lesson: only those with an approved profile. */
 export interface LessonTutor {
   id: number

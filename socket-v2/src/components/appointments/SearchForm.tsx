@@ -4,10 +4,9 @@ import { Alert } from '@/components/ui/Alert'
 import type { Classroom, DeliveryMode, Service } from '@/api/types'
 import { Combobox, type ComboboxItem } from '@/components/ui/Combobox'
 import { Button } from '@/components/ui/Button'
-import { cx } from '@/lib/utils'
 import { DELIVERY_MODES, deliveryHelpKey, deliveryLabelKey } from '@/lib/delivery'
 import { DeliveryToggle, MODE_ICONS } from '@/components/shared/DeliveryToggle'
-import { FIELD_BASE, FIELD_BORDER, FIELD_LABEL } from '@/components/ui/fieldStyles'
+import { ClassroomPicker } from './ClassroomPicker'
 
 export interface AppointmentSearch {
   /** A Job; null for every lesson the widget offers. */
@@ -47,7 +46,6 @@ export function SearchForm({
   onRequest?: () => void
 }) {
   const config = useConfig()
-  const uid = config.random_id
   const [choice, setChoice] = useState<string | null>(
     initial ? (initial.serviceId === null ? ALL : String(initial.serviceId)) : null,
   )
@@ -77,7 +75,7 @@ export function SearchForm({
     effectiveDelivery === 'in_person' && rooms.some((r) => r.id === classroom) ? classroom : null
 
   return (
-    <div className="tcs-card tw:max-w-lg tw:mx-auto tw:bg-white tw:border tw:border-default tw:rounded-lg tw:shadow-sm tw:p-6">
+    <div className="tcs-card tw:w-full tw:max-w-lg tw:mx-auto tw:bg-white tw:border tw:border-default tw:rounded-lg tw:shadow-sm tw:p-6">
       <h2 className="tw:text-xl tw:font-medium tw:font-heading tw:mb-1">
         {config.name || config.get_text('apt_search_title')}
       </h2>
@@ -126,7 +124,9 @@ export function SearchForm({
                   <span className="tw:font-medium">{config.get_text(deliveryLabelKey(onlyMode))}</span>
                   {' · '}
                   {onlyMode === 'in_person' && rooms.length === 1
-                    ? rooms[0].name
+                    ? rooms[0].address
+                      ? `${rooms[0].name}, ${rooms[0].address}`
+                      : rooms[0].name
                     : config.get_text(deliveryHelpKey(onlyMode))}
                 </span>
               </div>
@@ -140,24 +140,7 @@ export function SearchForm({
             )}
 
             {effectiveDelivery === 'in_person' && rooms.length > 1 && (
-              <div className="tw:flex tw:flex-col tw:gap-1">
-                <label htmlFor={`tcs-${uid}-apt-room`} className={FIELD_LABEL}>
-                  {config.get_text('apt_classroom_label')}
-                </label>
-                <select
-                  id={`tcs-${uid}-apt-room`}
-                  value={effectiveClassroom ?? ''}
-                  onChange={(e) => setClassroom(e.target.value ? Number(e.target.value) : null)}
-                  className={cx(FIELD_BASE, FIELD_BORDER, 'tw:w-full')}
-                >
-                  <option value="">{config.get_text('apt_classroom_any')}</option>
-                  {rooms.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      {room.address ? `${room.name}, ${room.address}` : room.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ClassroomPicker rooms={rooms} services={chosen} value={effectiveClassroom} onChange={setClassroom} />
             )}
           </>
         )}
