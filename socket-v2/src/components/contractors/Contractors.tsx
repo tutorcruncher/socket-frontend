@@ -12,6 +12,7 @@ import { ContractorModal } from './ContractorModal'
 import { ContractorSkeleton } from './ContractorSkeleton'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Alert } from '@/components/ui/Alert'
+import { usePreviewScreen } from '@/lib/previewScreen'
 
 const parseCategoryId = (path: string): number | null => {
   const m = path.match(/category\/(\d+)/)
@@ -40,6 +41,7 @@ export function Contractors() {
   const openTutor = parseContractorPath(stripped)
   const contractorId = openTutor?.id ?? null
   const contactOpen = !!openTutor?.contact
+  usePreviewScreen(contractorId === null ? null : contactOpen ? 'contact' : 'profile')
 
   // Freeze the list query args while a modal is open so the list behind it
   // doesn't refetch (the contractor URL no longer encodes category/page).

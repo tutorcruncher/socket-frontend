@@ -14,6 +14,7 @@ import {
 import type { Contractor } from '@/api/types'
 import { ContractorDetails } from './ContractorDetails'
 import { EnquiryForm } from '@/components/enquiry/EnquiryForm'
+import { usePreviewScreen } from '@/lib/previewScreen'
 
 /**
  * Contractor profile modal, with a toggle between profile and an enquiry form.
@@ -36,6 +37,7 @@ export function ContractorModal({
   const config = useConfig()
   const { data: contractor, isLoading } = useContractor(id)
   const [showEnquiry, setShowEnquiry] = useState(contact)
+  usePreviewScreen(showEnquiry ? 'contact' : 'profile')
 
   if (isLoading) {
     return (

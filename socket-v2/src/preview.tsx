@@ -6,8 +6,11 @@
  *
  * The widget is drawn from those settings and example data (`api/example.ts`):
  * it never calls the API and never sends anything. `screen` opens the part of the
- * widget the editor's current step is about. The page asks for the settings with
- * `tc-widget-preview-ready` in case it loads after the editor first sent them.
+ * widget the editor's current step is about, starting the widget afresh there. The
+ * page asks for the settings with `tc-widget-preview-ready` in case it loads after
+ * the editor first sent them, and when a click in the preview takes the widget to
+ * another screen it tells the editor with `{type: 'tc-widget-preview-screen',
+ * screen}`, so the editor shows the step about that screen.
  *
  * Messages are accepted only from the parent frame on a TutorCruncher origin.
  * The host must also send `frame-ancestors` naming only TutorCruncher's origins,
@@ -24,9 +27,11 @@ import { buildConfig } from './config/buildConfig'
 import { Root, newQueryClient, type NavRef } from './Root'
 import { exampleApi, EXAMPLE_PROFILE_ID, type PreviewLabels } from './api/example'
 import { isEditorOrigin } from './lib/editorOrigin'
+import { PREVIEW_SCREEN_EVENT, type PreviewScreen } from './lib/previewScreen'
 
 const PREVIEW_MESSAGE = 'tc-widget-preview'
 const READY_MESSAGE = 'tc-widget-preview-ready'
+const SCREEN_MESSAGE = 'tc-widget-preview-screen'
 
 interface PreviewMessage {
   type: typeof PREVIEW_MESSAGE
@@ -38,14 +43,15 @@ interface PreviewMessage {
   labels: PreviewLabels
   branch: BranchOptions
   /** The screen the editor's step is about, or null for the widget as a visitor first sees it. */
-  screen: 'profile' | 'contact' | 'request' | null
+  screen: PreviewScreen
 }
 
 /** The path that opens a screen the editor asks for. */
-function screenPath(screen: PreviewMessage['screen']): string {
+function screenPath(screen: PreviewScreen): string {
   if (screen === 'profile') return `${EXAMPLE_PROFILE_ID}`
   if (screen === 'contact') return `${EXAMPLE_PROFILE_ID}/contact`
   if (screen === 'request') return 'request'
+  if (screen === 'lessons') return 'lessons'
   return ''
 }
 
@@ -64,8 +70,15 @@ function RefreshOnChange({ config }: { config: ResolvedConfig }) {
 const el = document.getElementById('preview')!
 const queryClient = newQueryClient()
 const navRef: NavRef = { current: null }
-// Undefined until the first message, so its screen always opens.
-let shownScreen: PreviewMessage['screen'] | undefined
+// The editor's page, the only one this page talks to: Chrome and Safari name it; elsewhere the referrer does, unless
+// TutorCruncher withholds it.
+const ancestor = window.location.ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : null)
+const parentOrigin = window.parent !== window && ancestor && isEditorOrigin(ancestor) ? ancestor : null
+// The screen the widget shows: undefined until the first message, so its screen always opens.
+let shownScreen: PreviewScreen | undefined
+// Bumped to start the widget afresh on a screen the editor asks for, from `startPath`.
+let mount = 0
+let startPath = ''
 let drawing = Promise.resolve()
 
 async function draw(msg: PreviewMessage) {
@@ -88,9 +101,16 @@ async function draw(msg: PreviewMessage) {
     { preview: true },
   )
   const labels = msg.labels ?? {}
+  if (msg.screen !== shownScreen) {
+    shownScreen = msg.screen
+    mount += 1
+    startPath = screenPath(msg.screen)
+  }
   el.classList.add('tcs-root')
   render(
     <Root
+      key={mount}
+      initialPath={startPath}
       config={config}
       error={error}
       navRef={navRef}
@@ -101,17 +121,16 @@ async function draw(msg: PreviewMessage) {
     </Root>,
     el,
   )
-  if (msg.screen !== shownScreen) {
-    shownScreen = msg.screen
-    openScreen(screenPath(msg.screen))
-  }
 }
 
-/** Navigate once the router is mounted: on the first message it may not be yet. */
-function openScreen(path: string, tries = 20) {
-  if (navRef.current) navRef.current(path)
-  else if (tries > 0) setTimeout(() => openScreen(path, tries - 1), 25)
-}
+// A click in the preview took the widget to another screen: the editor shows the step about it. Remembered as shown,
+// so the editor's next message, which names it, doesn't start the widget afresh.
+window.addEventListener(PREVIEW_SCREEN_EVENT, (event: Event) => {
+  const screen = (event as CustomEvent<PreviewScreen>).detail
+  if (screen === shownScreen || shownScreen === undefined) return
+  shownScreen = screen
+  if (parentOrigin) window.parent.postMessage({ type: SCREEN_MESSAGE, screen }, parentOrigin)
+})
 
 window.addEventListener('message', (event: MessageEvent) => {
   const data = event.data as Partial<PreviewMessage> | null
@@ -123,10 +142,7 @@ window.addEventListener('message', (event: MessageEvent) => {
 
 // Ask for the settings, in case the editor sent them before this page was listening.
 if (window.parent !== window) {
-  // Chrome and Safari name the framing page's origin; elsewhere the referrer does, unless TutorCruncher withholds it.
-  const parentOrigin =
-    window.location.ancestorOrigins?.[0] ?? (document.referrer ? new URL(document.referrer).origin : null)
-  if (parentOrigin && isEditorOrigin(parentOrigin)) window.parent.postMessage({ type: READY_MESSAGE }, parentOrigin)
+  if (parentOrigin) window.parent.postMessage({ type: READY_MESSAGE }, parentOrigin)
 } else {
   el.innerHTML = '<p class="waiting">This page shows the widget editor’s preview inside TutorCruncher.</p>'
 }

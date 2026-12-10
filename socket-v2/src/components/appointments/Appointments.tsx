@@ -24,8 +24,11 @@ import { FlowLayout } from '@/components/shared/FlowLayout'
 import { useBookingSteps } from './steps'
 import { MyBookings } from './MyBookings'
 import { SubjectEnquiryFlow, type SubjectEnquiryInitial } from '@/components/enquiry/SubjectEnquiry'
+import { usePreviewScreen } from '@/lib/previewScreen'
 
 const NO_LESSONS: Appointment[] = []
+// Every lesson the widget offers: the calendar the editor's preview opens on `#/lessons`.
+const ALL_LESSONS: AppointmentSearch = { serviceId: null, delivery: null, classroom: null }
 
 /**
  * Appointments: search-first booking flow:
@@ -48,7 +51,11 @@ export function Appointments() {
   const hasBookings = !!auth.client
 
   const [view, setView] = useState<'book' | 'bookings'>('book')
-  const [search, setSearch] = useState<AppointmentSearch | null>(null)
+  // Booking step is routed: #/appointment/<id>-<slug>
+  const stripped = loc.pathname.replace(url(''), '').replace(/^\//, '')
+  const [search, setSearch] = useState<AppointmentSearch | null>(() =>
+    config.preview && stripped === 'lessons' ? ALL_LESSONS : null,
+  )
   // "Change" reopens the search form pre-filled rather than discarding the search.
   const [editingSearch, setEditingSearch] = useState(false)
   // Narrow the calendar to one tutor's lessons. Optional, and offered only once the
@@ -109,8 +116,6 @@ export function Appointments() {
     return first ? dayKey(first.start) : null
   }, [selectedDay, activeMonth, monthAppointments])
 
-  // Booking step is routed: #/appointment/<id>-<slug>
-  const stripped = loc.pathname.replace(url(''), '').replace(/^\//, '')
   const aptMatch = stripped.match(/^appointment\/(\d+)/)
   const bookingId = aptMatch ? parseInt(aptMatch[1], 10) : null
   const bookingApt: Appointment | null = useMemo(() => {
@@ -122,6 +127,13 @@ export function Appointments() {
       null
     )
   }, [bookingId, searchedAppointments, monthQuery.data, allWindow.data])
+
+  const showsRequest = config.show_requests && stripped === 'request'
+  // On the editor's preview: the search form is the widget as a visitor first sees it; the calendar and the booking
+  // that follows are its lessons.
+  usePreviewScreen(
+    showsRequest ? 'request' : bookingId === null && (!search || editingSearch) ? null : 'lessons',
+  )
 
   // --- Step 3: booking ---
   if (bookingId !== null) {
@@ -160,7 +172,7 @@ export function Appointments() {
     : undefined
 
   // --- Lesson request, when nothing bookable suits ---
-  if (config.show_requests && stripped === 'request') {
+  if (showsRequest) {
     return (
       <div className="tcs-root tw:font-body tw:text-primary">
         <SubjectEnquiryFlow initial={requestInitial} onExit={() => navigate(url(''))} />
