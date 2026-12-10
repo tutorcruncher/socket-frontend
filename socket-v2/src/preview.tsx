@@ -8,9 +8,10 @@
  * it never calls the API and never sends anything. `screen` opens the part of the
  * widget the editor's current step is about, starting the widget afresh there. The
  * page asks for the settings with `tc-widget-preview-ready` in case it loads after
- * the editor first sent them, and when a click in the preview takes the widget to
- * another screen it tells the editor with `{type: 'tc-widget-preview-screen',
- * screen}`, so the editor shows the step about that screen.
+ * the editor first sent them, and when a click or key press in the preview takes
+ * the widget to another screen it tells the editor with
+ * `{type: 'tc-widget-preview-screen', screen}`, so the editor shows the step about
+ * that screen. A screen the settings change (requests switched off) isn't told.
  *
  * Messages are accepted only from the parent frame on a TutorCruncher origin.
  * The host must also send `frame-ancestors` naming only TutorCruncher's origins,
@@ -76,12 +77,16 @@ const ancestor = window.location.ancestorOrigins?.[0] ?? (document.referrer ? ne
 const parentOrigin = window.parent !== window && ancestor && isEditorOrigin(ancestor) ? ancestor : null
 // The screen the widget shows: undefined until the first message, so its screen always opens.
 let shownScreen: PreviewScreen | undefined
+// Whether the admin has clicked or typed in the preview since it last drew the editor's settings. Only then is a new
+// screen theirs to tell the editor about: a screen the settings change (requests switched off) is not.
+let visitorActed = false
 // Bumped to start the widget afresh on a screen the editor asks for, from `startPath`.
 let mount = 0
 let startPath = ''
 let drawing = Promise.resolve()
 
 async function draw(msg: PreviewMessage) {
+  visitorActed = false
   const options: WidgetOptions = {
     kind: msg.kind,
     name: msg.name,
@@ -123,11 +128,16 @@ async function draw(msg: PreviewMessage) {
   )
 }
 
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, () => (visitorActed = true), true)
+}
+
 // A click in the preview took the widget to another screen: the editor shows the step about it. Remembered as shown,
-// so the editor's next message, which names it, doesn't start the widget afresh.
+// so the editor's next message, which names it, doesn't start the widget afresh. A screen the editor's settings
+// changed is left unremembered, so the screen the editor asked for comes back when the setting does.
 window.addEventListener(PREVIEW_SCREEN_EVENT, (event: Event) => {
   const screen = (event as CustomEvent<PreviewScreen>).detail
-  if (screen === shownScreen || shownScreen === undefined) return
+  if (!visitorActed || screen === shownScreen || shownScreen === undefined) return
   shownScreen = screen
   if (parentOrigin) window.parent.postMessage({ type: SCREEN_MESSAGE, screen }, parentOrigin)
 })
