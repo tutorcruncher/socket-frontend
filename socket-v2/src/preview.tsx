@@ -128,7 +128,7 @@ async function draw(msg: PreviewMessage) {
   )
 }
 
-for (const type of ['pointerdown', 'keydown']) {
+for (const type of ['pointerdown', 'click', 'keydown']) {
   document.addEventListener(type, () => (visitorActed = true), true)
 }
 

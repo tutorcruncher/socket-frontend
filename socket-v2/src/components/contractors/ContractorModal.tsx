@@ -37,7 +37,8 @@ export function ContractorModal({
   const config = useConfig()
   const { data: contractor, isLoading } = useContractor(id)
   const [showEnquiry, setShowEnquiry] = useState(contact)
-  usePreviewScreen(showEnquiry ? 'contact' : 'profile')
+  // Opened from a lesson it sits over the lessons calendar, which stays the screen the editor's step is about.
+  usePreviewScreen(showEnquiry ? 'contact' : 'profile', !profileOnly)
 
   if (isLoading) {
     return (
