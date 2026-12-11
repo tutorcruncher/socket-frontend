@@ -363,12 +363,13 @@ function lessons(config: ResolvedConfig): Appointment[] {
 
 function appointments(config: ResolvedConfig, args: Record<string, unknown>): AppointmentListResponse {
   const services = typeof args.services === 'string' ? args.services.split(',').map(Number) : null
+  const rooms = typeof args.classrooms === 'string' ? args.classrooms.split(',').map(Number) : null
   const day = (iso: string) => iso.substring(0, 10)
   const found = lessons(config).filter(
     (a) =>
       (!services || services.includes(a.service.id)) &&
       (!args.delivery || a.delivery === args.delivery) &&
-      (!args.classroom || a.classroom?.id === Number(args.classroom)) &&
+      (!rooms || (a.classroom !== null && rooms.includes(a.classroom.id))) &&
       (!args.start_after || day(a.start) > String(args.start_after)) &&
       (!args.start_before || day(a.start) < String(args.start_before)),
   )

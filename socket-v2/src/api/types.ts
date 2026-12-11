@@ -46,7 +46,6 @@ export interface ContractorsConfig extends EnquiryFieldsConfig {
 
 export interface ServicesConfig extends EnquiryFieldsConfig {
   services: NamedRecord[]
-  layout: 'grid' | 'list'
   /** "Request another time": the lesson request form. */
   show_requests: boolean
   request_categories: NamedRecord[]

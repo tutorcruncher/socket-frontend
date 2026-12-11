@@ -168,20 +168,11 @@ const filterArgs = (f: AppointmentFilters) => {
   const rooms = f.delivery === 'online' ? [] : f.classrooms
   return {
     services: f.serviceIds?.length ? f.serviceIds.join(',') : undefined,
-    // Several classrooms: in person only, as TutorCruncher filters by one classroom at most.
-    delivery: rooms.length > 1 ? 'in_person' : f.delivery,
-    classroom: rooms.length === 1 ? rooms[0] : undefined,
+    delivery: f.delivery,
+    // Lessons in any of the classrooms ticked, filtered by TutorCruncher.
+    classrooms: rooms.length ? rooms.join(',') : undefined,
   }
 }
-
-/**
- * The lessons in the classrooms chosen. TutorCruncher filters by one classroom, so
- * with several the lessons are narrowed here (by then they are all in person).
- */
-const inClassrooms = (appointments: Appointment[], f: AppointmentFilters): Appointment[] =>
-  f.delivery === 'online' || f.classrooms.length < 2
-    ? appointments
-    : appointments.filter((a) => a.classroom !== null && f.classrooms.includes(a.classroom.id))
 
 const filterKey = (f: AppointmentFilters) => [
   f.serviceIds?.join(',') ?? null,
@@ -223,12 +214,9 @@ export function useAppointmentsWindow(filters: AppointmentFilters) {
     queryKey: ['appointments-window', ...filterKey(filters)],
     staleTime: 60_000,
     queryFn: async ({ signal }): Promise<AppointmentsWindow> => {
-      const fetched = await fetchPages(api, filterArgs(filters), MAX_PAGES, signal)
-      const appointments = inClassrooms(fetched.appointments, filters)
-      // Narrowed here, the server's count is of more lessons than were asked for.
-      const total = appointments === fetched.appointments ? fetched.total : appointments.length
+      const { appointments, total } = await fetchPages(api, filterArgs(filters), MAX_PAGES, signal)
       emit('updated_appointments', { count: total, results: appointments })
-      return { appointments, total, truncated: fetched.total > fetched.appointments.length }
+      return { appointments, total, truncated: total > appointments.length }
     },
   })
 }
@@ -257,7 +245,7 @@ export function useAppointmentsMonth(filters: AppointmentFilters, month: string 
       const to = new Date(`${addMonths(month!, 1)}-01T00:00:00Z`)
       const args = { ...filterArgs(filters), start_after: dayBefore(from), start_before: dayAfter(to) }
       const { appointments } = await fetchPages(api, args, MONTH_MAX_PAGES, signal)
-      return inClassrooms(appointments, filters).filter((a) => monthKey(dayKey(a.start)) === month)
+      return appointments.filter((a) => monthKey(dayKey(a.start)) === month)
     },
   })
 }
