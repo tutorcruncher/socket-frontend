@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useApi, useConfig } from '@/config/context'
 import type { ApiError } from '@/api/client'
 import type { CheckClientResponse, ClientDetails, SsoSession } from '@/api/types'
+import { PREVIEW_SESSION } from '@/api/previewClient'
 
 /** The message TutorCruncher's sign-in pop-up posts to the page that opened it. */
 const SSO_MESSAGE = 'tc-widget-sso'
@@ -17,8 +18,8 @@ export interface AppointmentAuth {
   credit: { amount: string; currency: string } | null
   /** False when the company's Client login is off: there is no way to sign in. */
   canSignIn: boolean
-  /** Why the last sign-in didn't open: the browser blocked the pop-up, or it's the editor's preview. */
-  signinNote: 'popup_blocked' | 'preview' | null
+  /** Why the last sign-in didn't open: the browser blocked the pop-up. */
+  signinNote: 'popup_blocked' | null
   signin: () => void
   signout: () => void
   refreshAttendees: () => Promise<void>
@@ -69,7 +70,10 @@ export function useAppointmentAuth(): AppointmentAuth {
   const config = useConfig()
   const api = useApi()
   const publicKey = config.public_key
-  const [session, setSession] = useState<SsoSession | null>(() => readSession(publicKey))
+  const [session, setSession] = useState<SsoSession | null>(() =>
+    // The preview starts signed out, whatever this browser signed in to elsewhere.
+    config.preview ? null : readSession(publicKey),
+  )
   const [check, setCheck] = useState<CheckClientResponse | null>(null)
   const [signinNote, setSigninNote] = useState<AppointmentAuth['signinNote']>(null)
 
@@ -107,8 +111,10 @@ export function useAppointmentAuth(): AppointmentAuth {
   }, [refreshAttendees])
 
   const signin = useCallback(() => {
+    // The editor's preview signs in a test client, kept in the page only, so the
+    // admin can try booking as a parent would.
     if (config.preview) {
-      setSigninNote('preview')
+      setSession(PREVIEW_SESSION)
       return
     }
     if (!config.auth_url) return
@@ -143,7 +149,7 @@ export function useAppointmentAuth(): AppointmentAuth {
     headers,
     attendees,
     credit: check?.credit_balance ?? null,
-    // The preview shows sign-in as a visitor sees it, though it can't sign anyone in.
+    // The preview offers sign-in as a visitor sees it, and signs in its test client.
     canSignIn: !!config.auth_url || config.preview,
     signinNote,
     signin,

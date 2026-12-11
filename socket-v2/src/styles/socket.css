@@ -163,10 +163,13 @@
     display: block;
   }
 
+  /* No browser padding: a button that reads as a link (a tutor's name in a sentence)
+     otherwise sits in a gap of its own. Buttons that want padding set it. */
   .tcs-root button {
     font-family: inherit;
     cursor: pointer;
     background: none;
+    padding: 0;
   }
 
   .tcs-root input,
