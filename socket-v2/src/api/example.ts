@@ -10,10 +10,12 @@
  */
 import type { Api, ApiError, ApiResult } from './client'
 import type { ResolvedConfig } from '@/config/types'
+import { distancesFrom, type Point } from '@/lib/classrooms'
 import type {
   Appointment,
   AppointmentListResponse,
   Classroom,
+  ClassroomDistancesResponse,
   Contractor,
   ContractorListResponse,
   ContractorSummary,
@@ -146,9 +148,22 @@ const TUTORS: ExampleTutor[] = [
 export const EXAMPLE_PROFILE_ID = 4
 
 const ROOMS: Classroom[] = [
-  { id: 1, name: 'High Street classroom', address: '12 High Street', lat: null, lng: null },
-  { id: 2, name: 'Library room', address: '3 Park Road', lat: null, lng: null },
+  { id: 1, name: 'High Street classroom', address: '12 High Street', lat: 51.528, lng: -0.1416 },
+  { id: 2, name: 'Library room', address: '3 Park Road', lat: 51.532, lng: -0.178 },
 ]
+
+// Where the preview takes any postcode typed to be, so its classrooms sort as a visitor's would.
+const EXAMPLE_VISITOR: Point = { lat: 51.5246, lng: -0.134 }
+
+/** GET classroom-distances from example data: whatever was typed is found, at `EXAMPLE_VISITOR`. */
+function classroomDistances(args: Record<string, unknown>): ClassroomDistancesResponse {
+  const text = String(args.location ?? '').trim()
+  if (!text) return { location: null, classrooms: [] }
+  const classrooms = [...distancesFrom(ROOMS, EXAMPLE_VISITOR)]
+    .map(([id, km]) => ({ id, distance_km: Math.round(km * 10) / 10 }))
+    .sort((a, b) => a.distance_km - b.distance_km)
+  return { location: { text, found: true }, classrooms }
+}
 
 interface ExampleJob {
   service: Service
@@ -417,6 +432,8 @@ export function exampleApi(config: ResolvedConfig, labels: PreviewLabels): Api {
         return ok({ count: JOBS.length, results: JOBS.map((j) => j.service) })
       case 'appointments':
         return ok(appointments(config, args))
+      case 'classroom-distances':
+        return ok(classroomDistances(args))
       case 'enquiry':
         return ok(enquiryForm(config, labels))
       default: {
