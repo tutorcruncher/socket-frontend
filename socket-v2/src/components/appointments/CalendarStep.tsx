@@ -20,7 +20,6 @@ import {
   CalendarPlusIcon,
   LocationIcon,
 } from '@/components/ui/Icons'
-import { DeliveryBadge } from './DeliveryBadge'
 import { lessonPlace } from '@/lib/delivery'
 import { describeTimezone, parseTs } from '@/lib/formatting'
 import { ContractorModal } from '@/components/contractors/ContractorModal'
@@ -513,7 +512,8 @@ function SlotRow({
   const spaces = spacesLeft(apt)
   const attending = !!attendees && attendees[apt.id] !== undefined
   const full = spaces === 0
-  const place = lessonPlace(apt)
+  // Where the lesson is, on the same line for every row: its classroom, or online.
+  const place = lessonPlace(apt) ?? (apt.delivery === 'online' ? config.get_text('delivery_online') : null)
   // Shown in one of two places by row width; the wrapper carries the visibility
   // because the badge's own `inline-flex` would override a `hidden` on it.
   const spacesBadge = (className: string) => (
@@ -569,11 +569,7 @@ function SlotRow({
             apt.topic || apt.service.name
           )}
         </div>
-        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:mt-1">
-          {/* In person goes without saying: the classroom is named below. */}
-          {apt.delivery === 'online' && <DeliveryBadge mode="online" />}
-          {spacesBadge('tw:hidden tw:@lg:flex tw:shrink-0')}
-        </div>
+        <div className="tw:hidden tw:@lg:flex tw:mt-1">{spacesBadge('tw:flex tw:shrink-0')}</div>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:mt-1">
           {place && (
             <span className="tw:inline-flex tw:items-center tw:gap-1 tw:text-xs tw:text-muted-dark tw:min-w-0">
