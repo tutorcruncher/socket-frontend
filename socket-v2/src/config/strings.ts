@@ -188,7 +188,9 @@ export const STRINGS: Messages = {
   apt_book_another: 'Book another lesson',
   // Delivery modes
   delivery_label: 'How would you like the lesson?',
-  delivery_any: 'Any',
+  // The delivery toggle's third card: online or in person, either will do.
+  delivery_any: 'No preference',
+  delivery_any_help: 'Online or at one of our classrooms',
   delivery_online: 'Online',
   delivery_in_person: 'In person',
   delivery_online_help: 'Taught over video call',
@@ -249,7 +251,7 @@ export const STRINGS: Messages = {
   req_subject_required: 'Choose a subject so we know what you need.',
   req_level_label: 'Level (optional)',
   req_level_any: 'Not sure',
-  req_delivery_label: 'How would you like lessons? (optional)',
+  req_delivery_label: 'How would you like lessons?',
   req_times_title: 'When are you usually free?',
   req_times_intro: 'Tick every time that could work. Leave it blank if any time suits.',
   req_times_label: 'Preferred times',
