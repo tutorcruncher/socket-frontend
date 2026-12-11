@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useConfig } from '@/config/context'
 import { cx } from '@/lib/utils'
+import { UserIcon } from '@/components/ui/Icons'
 
 function initials(name: string): string {
   return name
@@ -32,20 +33,34 @@ function tintFor(name: string): string {
 }
 
 /** Contractor photo. A path TutorCruncher sends relative (local media, no S3) is on
- *  the API's own host. Falls back to an initials placeholder if the image is missing
- *  or fails to load. */
+ *  the API's own host. Falls back to a placeholder if the image is missing or fails
+ *  to load: the person's initials, or a blank avatar. */
 export function Photo({
   src,
   alt,
   className,
+  placeholder = 'initials',
 }: {
   src: string | null | undefined
   alt: string
   className?: string
+  placeholder?: 'initials' | 'blank'
 }) {
   const config = useConfig()
   const [failed, setFailed] = useState(false)
   const photoSrc = src && src.startsWith('/') ? new URL(config.api_root).origin + src : src
+
+  if ((!photoSrc || failed) && placeholder === 'blank') {
+    return (
+      <div
+        className={cx('tw:flex tw:items-end tw:justify-center tw:bg-hover tw:text-muted', className)}
+        aria-label={alt}
+        role="img"
+      >
+        <UserIcon className="tw:w-4/5 tw:h-4/5 tw:translate-y-[12%]" />
+      </div>
+    )
+  }
 
   if (!photoSrc || failed) {
     return (

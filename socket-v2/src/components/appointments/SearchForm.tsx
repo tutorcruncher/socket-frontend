@@ -12,8 +12,8 @@ export interface AppointmentSearch {
   /** A Job; null for every lesson the widget offers. */
   serviceId: number | null
   delivery: DeliveryMode | null
-  /** A classroom, when the visitor wants lessons in that one. */
-  classroom: number | null
+  /** The classrooms the visitor can get to; empty for any of them. */
+  classrooms: number[]
 }
 
 /** Sentinel for the explicit "all lesson types" choice. */
@@ -50,7 +50,7 @@ export function SearchForm({
     initial ? (initial.serviceId === null ? ALL : String(initial.serviceId)) : null,
   )
   const [delivery, setDelivery] = useState<DeliveryMode | null>(initial?.delivery ?? null)
-  const [classroom, setClassroom] = useState<number | null>(initial?.classroom ?? null)
+  const [classrooms, setClassrooms] = useState<number[]>(initial?.classrooms ?? [])
 
   const serviceId = choice && choice !== ALL ? Number(choice) : null
   const chosen = serviceId === null ? services : services.filter((s) => s.id === serviceId)
@@ -71,8 +71,9 @@ export function SearchForm({
   // With a single option there is no choice to make: select it for the parent.
   const onlyMode = available.length === 1 ? available[0] : null
   const effectiveDelivery = onlyMode ?? (delivery && available.includes(delivery) ? delivery : null)
-  const effectiveClassroom =
-    effectiveDelivery === 'in_person' && rooms.some((r) => r.id === classroom) ? classroom : null
+  // Those still on offer for the lessons chosen. Every one ticked is the same as any.
+  const ticked = effectiveDelivery === 'in_person' ? classrooms.filter((id) => rooms.some((r) => r.id === id)) : []
+  const effectiveClassrooms = ticked.length === rooms.length ? [] : ticked
 
   return (
     <div className="tcs-card tw:w-full tw:max-w-lg tw:mx-auto tw:bg-white tw:border tw:border-default tw:rounded-lg tw:shadow-sm tw:p-6">
@@ -86,7 +87,7 @@ export function SearchForm({
         onSubmit={(e) => {
           e.preventDefault()
           if (noLessons) return
-          onSearch({ serviceId, delivery: effectiveDelivery, classroom: effectiveClassroom })
+          onSearch({ serviceId, delivery: effectiveDelivery, classrooms: effectiveClassrooms })
         }}
       >
         {noLessons ? (
@@ -140,7 +141,7 @@ export function SearchForm({
             )}
 
             {effectiveDelivery === 'in_person' && rooms.length > 1 && (
-              <ClassroomPicker rooms={rooms} services={chosen} value={effectiveClassroom} onChange={setClassroom} />
+              <ClassroomPicker rooms={rooms} services={chosen} value={ticked} onChange={setClassrooms} />
             )}
           </>
         )}

@@ -25,10 +25,12 @@ import { useBookingSteps } from './steps'
 import { MyBookings } from './MyBookings'
 import { SubjectEnquiryFlow, type SubjectEnquiryInitial } from '@/components/enquiry/SubjectEnquiry'
 import { usePreviewScreen } from '@/lib/previewScreen'
+import { SearchIcon } from '@/components/ui/Icons'
+import { cx } from '@/lib/utils'
 
 const NO_LESSONS: Appointment[] = []
 // Every lesson the widget offers: the calendar the editor's preview opens on `#/lessons`.
-const ALL_LESSONS: AppointmentSearch = { serviceId: null, delivery: null, classroom: null }
+const ALL_LESSONS: AppointmentSearch = { serviceId: null, delivery: null, classrooms: [] }
 
 /**
  * Appointments: search-first booking flow:
@@ -76,7 +78,7 @@ export function Appointments() {
     ? {
         serviceIds: search.serviceId === null ? null : [search.serviceId],
         delivery: search.delivery,
-        classroom: search.classroom,
+        classrooms: search.classrooms,
       }
     : NO_FILTERS
   // Upcoming lessons from today: finds the next available lesson and backs the
@@ -234,29 +236,29 @@ export function Appointments() {
   const tutors: LessonTutor[] = [
     ...new Map(searchedAppointments.flatMap((a) => a.contractors).map((t) => [t.id, t])).values(),
   ].sort((a, b) => a.name.localeCompare(b.name))
-  const classroom = search.classroom === null ? null : classroomsOf(services).find((r) => r.id === search.classroom)
+  const rooms = classroomsOf(services).filter((r) => search.classrooms.includes(r.id))
   // Several lesson types in the list: each row says which.
   const mixed = new Set(searchedAppointments.map((a) => a.service.id)).size > 1
 
-  // Search context chips, beside the step title. The summary rail only appears once
-  // a slot is chosen.
-  const searchChips = (
-    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-      <span className="tcs-chip tw:inline-flex tw:items-center tw:gap-2 tw:px-3 tw:py-1.5 tw:bg-white tw:border tw:border-default tw:rounded-full tw:text-sm tw:font-medium">
+  // What the calendar shows, above it, with the way back to the search: the summary
+  // rail only appears once a lesson is chosen.
+  const chip =
+    'tcs-chip tw:inline-flex tw:items-center tw:gap-2 tw:px-3 tw:py-1 tw:bg-white tw:border tw:border-default tw:rounded-full tw:text-sm'
+  const searchSummary = (
+    <div className="tcs-search-summary tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:p-2 tw:pl-3 tw:bg-content tw:border tw:border-default tw:rounded-lg">
+      <span className="tw:text-sm tw:text-muted-dark">{config.get_text('apt_showing')}</span>
+      <span className={cx(chip, 'tw:font-medium')}>
         {service?.colour && (
           <span className="tw:w-2.5 tw:h-2.5 tw:rounded-full tw:shrink-0" style={{ background: service.colour }} />
         )}
         {service?.name ?? config.get_text('apt_service_placeholder')}
       </span>
-
-      {search.delivery && (
-        <span className="tcs-chip tw:px-3 tw:py-1.5 tw:bg-white tw:border tw:border-default tw:rounded-full tw:text-sm">
-          {config.get_text(deliveryLabelKey(search.delivery))}
-        </span>
-      )}
-      {classroom && (
-        <span className="tcs-chip tw:px-3 tw:py-1.5 tw:bg-white tw:border tw:border-default tw:rounded-full tw:text-sm">
-          {classroom.name}
+      {search.delivery && <span className={chip}>{config.get_text(deliveryLabelKey(search.delivery))}</span>}
+      {rooms.length > 0 && (
+        <span className={chip}>
+          {rooms.length <= 2
+            ? rooms.map((r) => r.name).join(', ')
+            : config.get_text('apt_classrooms_count', { count: rooms.length })}
         </span>
       )}
       {tutors.length > 1 && (
@@ -267,7 +269,7 @@ export function Appointments() {
             setTutorId(e.target.value ? Number(e.target.value) : null)
             setSelectedDay(null)
           }}
-          className="tcs-chip tcs-input tw:px-3 tw:py-1.5 tw:bg-white tw:border tw:border-default tw:rounded-full tw:text-sm tw:text-primary tw:cursor-pointer"
+          className={cx(chip, 'tcs-input tw:text-primary tw:cursor-pointer')}
         >
           <option value="">{config.get_text('apt_any_tutor')}</option>
           {tutors.map((t) => (
@@ -277,13 +279,15 @@ export function Appointments() {
           ))}
         </select>
       )}
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="small"
+        className="tw:ml-auto"
+        icon={<SearchIcon className="tw:w-3 tw:h-3" />}
         onClick={() => setEditingSearch(true)}
-        className="tw:text-sm tw:text-link tw:hover:underline tw:rounded tw:outline-none tw:focus-visible:outline-2 tw:focus-visible:outline-link"
       >
-        {config.get_text('apt_change_search')}
-      </button>
+        {config.get_text('apt_edit_search')}
+      </Button>
     </div>
   )
 
@@ -294,8 +298,8 @@ export function Appointments() {
         steps={bookingSteps}
         stepId="time"
         intro={config.get_text('apt_step_time_intro')}
-        headerAside={searchChips}
       >
+        {searchSummary}
         {windowQuery.isError && <Alert variant="danger">{config.get_text('apt_load_failed')}</Alert>}
 
         {windowQuery.isPending || monthQuery.isPending ? (

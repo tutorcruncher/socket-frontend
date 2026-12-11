@@ -9,11 +9,16 @@
  * Only the preview page imports this, so none of it is in `socket.js`.
  */
 import type { Api, ApiError, ApiResult } from './client'
+import { mockPost } from './mock'
+import { PREVIEW_SESSION } from './previewClient'
 import type { ResolvedConfig } from '@/config/types'
 import { distancesFrom, type Point } from '@/lib/classrooms'
 import type {
   Appointment,
   AppointmentListResponse,
+  BookingListResponse,
+  CheckClientResponse,
+  ClientBooking,
   Classroom,
   ClassroomDistancesResponse,
   Contractor,
@@ -408,7 +413,50 @@ function enquiryForm(config: ResolvedConfig, labels: PreviewLabels): EnquiryForm
   return { visible: visible.map((f, i) => ({ ...f, sort_index: i })) }
 }
 
-/** The API, answered from example data. Nothing is ever sent. */
+/**
+ * The test client's bookings, made in the preview: kept in the page, so booking a
+ * lesson shows in My bookings and cancelling it takes it away, until the page reloads.
+ */
+const testBookings: ClientBooking[] = []
+let bookingSeq = 1
+
+function checkClient(): CheckClientResponse {
+  return {
+    credit_balance: null,
+    students: PREVIEW_SESSION.client.students.map((s) => ({
+      ...s,
+      booked: testBookings.filter((b) => b.student.id === s.id).map((b) => b.appointment.id),
+    })),
+  }
+}
+
+/** POST book-appointment for the test client: the place is "booked" in the page only. */
+function bookAppointment(config: ResolvedConfig, body: Record<string, unknown>): { booking: ClientBooking } | null {
+  const apt = lessons(config).find((a) => a.id === Number(body.appointment))
+  const student = PREVIEW_SESSION.client.students.find((s) => s.id === Number(body.student))
+  if (!apt || !student) return null
+  const booking: ClientBooking = {
+    id: bookingSeq++,
+    appointment: {
+      id: apt.id,
+      topic: apt.topic,
+      start: apt.start,
+      finish: apt.finish,
+      service: { id: apt.service.id, name: apt.service.name },
+    },
+    student,
+    can_cancel: true,
+    cancellation_deadline: null,
+  }
+  testBookings.push(booking)
+  return { booking }
+}
+
+/**
+ * The API, answered from example data. Nothing is ever sent: the test client's
+ * bookings and a package's card payment are acted out in the page, and an enquiry
+ * says it would be sent on the company's website.
+ */
 export function exampleApi(config: ResolvedConfig, labels: PreviewLabels): Api {
   const ok = <T>(data: T, status = 200): Promise<ApiResult<T>> => Promise.resolve({ status, data })
   const answer = (path: string, args: Record<string, unknown> = {}): Promise<ApiResult<unknown>> => {
@@ -434,6 +482,10 @@ export function exampleApi(config: ResolvedConfig, labels: PreviewLabels): Api {
         return ok(appointments(config, args))
       case 'classroom-distances':
         return ok(classroomDistances(args))
+      case 'check-client':
+        return ok(checkClient())
+      case 'bookings':
+        return ok<BookingListResponse>({ count: testBookings.length, results: testBookings })
       case 'enquiry':
         return ok(enquiryForm(config, labels))
       default: {
@@ -444,7 +496,21 @@ export function exampleApi(config: ResolvedConfig, labels: PreviewLabels): Api {
   }
   return {
     get: <T>(path: string, args?: Record<string, unknown>) => answer(path, args) as Promise<ApiResult<T>>,
-    post: <T>(path: string): Promise<ApiResult<T>> => {
+    post: <T>(path: string, data?: unknown): Promise<ApiResult<T>> => {
+      // A package's card payment: the same simulated payment as the demo's.
+      const paid = mockPost<T>(path, data)
+      if (paid) return paid
+      const body = (data ?? {}) as Record<string, unknown>
+      if (path === 'book-appointment') {
+        const booked = bookAppointment(config, body)
+        if (booked) return ok(booked as T, 201)
+      }
+      const cancel = path.match(/^bookings\/(\d+)\/cancel$/)
+      if (cancel) {
+        const i = testBookings.findIndex((b) => b.id === Number(cancel[1]))
+        if (i >= 0) testBookings.splice(i, 1)
+        return ok({} as T)
+      }
       const detail = config.get_text('preview_no_send')
       const err: ApiError = { msg: detail, url: path, status: 403, body: { detail } }
       return Promise.reject(err)

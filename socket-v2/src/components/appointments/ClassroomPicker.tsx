@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useConfig } from '@/config/context'
 import type { Classroom, Service } from '@/api/types'
 import { useClassroomDistances } from '@/api/queries'
-import { LocationIcon, SearchIcon } from '@/components/ui/Icons'
+import { CheckIcon, LocationIcon, SearchIcon } from '@/components/ui/Icons'
 import { Spinner } from '@/components/ui/Spinner'
 import { FIELD_BASE, FIELD_BORDER, FIELD_LABEL } from '@/components/ui/fieldStyles'
 import {
@@ -14,6 +14,7 @@ import {
   roomDistance,
 } from '@/lib/classrooms'
 import { useVisitorLocation } from '@/lib/useVisitorLocation'
+import { regionalText } from '@/lib/region'
 import { cx } from '@/lib/utils'
 
 const CARD =
@@ -22,6 +23,14 @@ const CARD =
 const cardState = (on: boolean) =>
   on ? 'tw:border-link tw:bg-info' : 'tw:border-default tw:bg-white tw:hover:bg-hover'
 const TEXT_BUTTON = 'tw:text-muted-dark tw:underline tw:underline-offset-2 tw:cursor-pointer tw:hover:text-primary'
+
+/** How long typing pauses before the classrooms are sorted from what was typed. */
+const SEARCH_DELAY_MS = 500
+/** Shorter than this is still being typed: Enter searches it anyway. */
+const MIN_SEARCH = 3
+
+/** A place typed, without the spaces and stray punctuation around it. */
+const cleanPlace = (text: string) => text.trim().replace(/^[\s,.]+|[\s,.]+$/g, '')
 
 /** What the list is sorted from: a postcode or place typed, or where the browser says the visitor is. */
 type Origin = { kind: 'typed'; text: string } | { kind: 'here' } | null
@@ -34,29 +43,44 @@ interface Status {
   action?: 'cancel' | 'clear'
 }
 
-/** The radio dot each card leads with, so the cards read as one choice. */
-function Dot({ on }: { on: boolean }) {
+/** The tick box each card leads with: a parent ticks every classroom they can get to. */
+function Tick({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
       className={cx(
-        'tw:mt-0.5 tw:w-4 tw:h-4 tw:shrink-0 tw:rounded-full tw:border tw:flex tw:items-center tw:justify-center',
-        on ? 'tw:border-link' : 'tw:border-muted',
+        'tw:mt-0.5 tw:w-4 tw:h-4 tw:shrink-0 tw:rounded tw:border tw:flex tw:items-center tw:justify-center',
+        on ? 'tw:border-link tw:bg-link tw:text-white' : 'tw:border-muted tw:bg-white',
       )}
     >
-      {on && <span className="tw:w-2 tw:h-2 tw:rounded-full tw:bg-link" />}
+      {on && <CheckIcon className="tw:w-2.5 tw:h-2.5" />}
     </span>
   )
 }
 
+/** A classroom card's shape while the classrooms are being sorted. */
+function SkeletonCard() {
+  return (
+    <div className="tw:flex tw:gap-3 tw:px-3 tw:py-2.5 tw:rounded-lg tw:border tw:border-default tw:bg-white">
+      <span className="tw:mt-0.5 tw:w-4 tw:h-4 tw:shrink-0 tw:rounded tw:bg-hover tw:animate-pulse" />
+      <span className="tw:flex tw:flex-col tw:gap-1.5 tw:flex-1">
+        <span className="tw:h-3.5 tw:w-2/5 tw:rounded tw:bg-hover tw:animate-pulse" />
+        <span className="tw:h-3 tw:w-3/5 tw:rounded tw:bg-hover tw:animate-pulse" />
+      </span>
+    </div>
+  )
+}
+
 /**
- * "Where": which of the classrooms the chosen lessons are held in, or any of them.
+ * "Where": which of the classrooms the chosen lessons are held in, as many as the
+ * parent can get to, or (none ticked) any of them.
  * Each classroom is a card with what a parent needs to pick one: its name, its
  * address with a link for directions, and, when several lesson types are on offer,
  * which of them run there. Past CLASSROOM_CARD_LIMIT the cards sit in a scrolling list.
  *
- * A parent who doesn't know the venues by name types their postcode, or uses their
- * location, and the nearest come first with how far each is. TutorCruncher measures
+ * A parent who doesn't know the venues by name types their address or postcode, or
+ * uses their location, and the nearest come first with how far each is. Typing
+ * sorts once the parent pauses; meanwhile the cards wait as skeletons. TutorCruncher measures
  * from a postcode (`classroom-distances`); the browser's location never leaves the
  * page, as the widget already has each classroom's point.
  */
@@ -70,11 +94,11 @@ export function ClassroomPicker({
   rooms: Classroom[]
   /** The lesson types chosen, to say which run in each classroom. */
   services: Service[]
-  value: number | null
-  onChange: (classroom: number | null) => void
+  /** The classrooms ticked; empty for any. */
+  value: number[]
+  onChange: (classrooms: number[]) => void
 }) {
   const config = useConfig()
-  const name = `tcs-${config.random_id}-apt-room`
   const [draft, setDraft] = useState('')
   const [origin, setOrigin] = useState<Origin>(null)
   const here = useVisitorLocation()
@@ -99,10 +123,34 @@ export function ClassroomPicker({
     if (distances && listRef.current) listRef.current.scrollTop = 0
   }, [distances])
 
+  const place = cleanPlace(draft)
+  const searchedText = origin?.kind === 'typed' ? origin.text : ''
+  // What the box says to sort from, once it's long enough to be worth looking up.
+  const typedText = place.length >= MIN_SEARCH ? place : ''
+  // Typing still to be looked up, sorted once the visitor pauses. A short place
+  // looked up with Enter stays looked up.
+  const typing = origin?.kind !== 'here' && place !== searchedText && typedText !== searchedText
+
+  useEffect(() => {
+    if (!typing) return
+    const timer = setTimeout(
+      () => setOrigin(typedText ? { kind: 'typed', text: typedText } : null),
+      SEARCH_DELAY_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [typing, typedText])
+
+  // Enter looks up whatever is typed, without waiting.
   const search = () => {
-    const text = draft.trim().replace(/^[\s,.]+|[\s,.]+$/g, '')
-    here.clear()
+    const text = cleanPlace(draft)
     setOrigin(text ? { kind: 'typed', text } : null)
+  }
+  const type = (text: string) => {
+    setDraft(text)
+    if (origin?.kind === 'here') {
+      here.clear()
+      setOrigin(null)
+    }
   }
   const sortFromHere = () => {
     setDraft('')
@@ -115,8 +163,18 @@ export function ClassroomPicker({
     here.clear()
   }
 
+  // The cards wait as skeletons while there's a new order on its way.
+  const sorting =
+    (typing && !!typedText) ||
+    (origin?.kind === 'typed' && typed.isFetching) ||
+    (origin?.kind === 'here' && here.status === 'locating')
+
+  const toggle = (id: number) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])
+
   let status: Status | null = null
-  if (origin?.kind === 'here') {
+  if (typing && typedText) {
+    status = { busy: true, text: config.get_text('apt_classroom_finding', { location: typedText }) }
+  } else if (origin?.kind === 'here') {
     if (here.status === 'locating') {
       status = { busy: true, text: config.get_text('apt_classroom_locating'), action: 'cancel' }
     } else if (here.status === 'located') {
@@ -133,7 +191,7 @@ export function ClassroomPicker({
     } else if (typed.data?.location?.found) {
       status = { text: config.get_text('apt_classroom_sorted_from', { location }), action: 'clear' }
     } else if (typed.data) {
-      status = { text: config.get_text('apt_classroom_not_found', { location }), error: true }
+      status = { text: regionalText(config, 'apt_classroom_not_found', { location }), error: true }
     }
   }
 
@@ -150,7 +208,7 @@ export function ClassroomPicker({
               value={draft}
               enterKeyHint="search"
               autoComplete="postal-code"
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
                 // Enter here sorts the list; it mustn't submit the form.
                 if (e.key === 'Enter') {
@@ -158,8 +216,8 @@ export function ClassroomPicker({
                   search()
                 }
               }}
-              placeholder={config.get_text('apt_classroom_postcode_placeholder')}
-              aria-label={config.get_text('apt_classroom_postcode')}
+              placeholder={regionalText(config, 'apt_classroom_postcode_placeholder')}
+              aria-label={regionalText(config, 'apt_classroom_postcode')}
               className={cx(FIELD_BASE, FIELD_BORDER, 'tw:w-full tw:pl-9', here.supported && 'tw:pr-36')}
             />
             {here.supported && (
@@ -200,15 +258,14 @@ export function ClassroomPicker({
         </div>
       )}
 
-      <label className={cx(CARD, cardState(value === null), 'tw:items-center')}>
+      <label className={cx(CARD, cardState(value.length === 0), 'tw:items-center')}>
         <input
-          type="radio"
-          name={name}
-          checked={value === null}
-          onChange={() => onChange(null)}
+          type="checkbox"
+          checked={value.length === 0}
+          onChange={() => onChange([])}
           className="tw:sr-only"
         />
-        <Dot on={value === null} />
+        <Tick on={value.length === 0} />
         <span className="tw:flex tw:flex-col">
           <span className="tw:text-sm tw:font-medium">{config.get_text('apt_classroom_any')}</span>
           <span className="tw:text-xs tw:text-muted-dark">
@@ -225,8 +282,15 @@ export function ClassroomPicker({
           scrolls && 'tw:max-h-80 tw:overflow-y-auto tw:p-0.5 tw:-m-0.5',
         )}
       >
-        {shown.map(({ room, km }) => {
-          const on = value === room.id
+        {sorting && (
+          <div aria-hidden className="tw:contents">
+            {Array.from({ length: Math.min(rooms.length, CLASSROOM_CARD_LIMIT) }, (_, i) => (
+              <SkeletonCard key={i} />
+            ))}
+          </div>
+        )}
+        {!sorting && shown.map(({ room, km }) => {
+          const on = value.includes(room.id)
           const url = directionsUrl(room)
           // One lesson type: every classroom runs it, so saying so on each card is noise.
           const types = services.length > 1 ? lessonTypesAt(room, services) : []
@@ -238,14 +302,8 @@ export function ClassroomPicker({
                 })
           return (
             <label key={room.id} className={cx(CARD, cardState(on))}>
-              <input
-                type="radio"
-                name={name}
-                checked={on}
-                onChange={() => onChange(room.id)}
-                className="tw:sr-only"
-              />
-              <Dot on={on} />
+              <input type="checkbox" checked={on} onChange={() => toggle(room.id)} className="tw:sr-only" />
+              <Tick on={on} />
               <span className="tw:flex tw:flex-col tw:gap-0.5 tw:min-w-0 tw:flex-1">
                 <span className="tw:text-sm tw:font-medium">{room.name}</span>
                 {(room.address || away) && (

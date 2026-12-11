@@ -56,7 +56,6 @@ export function SignInCard({ auth }: { auth: AppointmentAuth }) {
       {auth.signinNote === 'popup_blocked' && (
         <Alert variant="warning">{config.get_text('apt_signin_popup_blocked')}</Alert>
       )}
-      {auth.signinNote === 'preview' && <Alert variant="info">{config.get_text('preview_no_signin')}</Alert>}
     </div>
   )
 }

@@ -40,11 +40,13 @@ export function SummaryRail({
   return (
     <div className="tw:flex tw:flex-col tw:gap-4">
       <div className="tw:flex tw:items-start tw:gap-3">
-        {tutor && (
+        {/* As on the calendar: no photo, no avatar. */}
+        {tutor?.photo && (
           <Photo
             src={tutor.photo}
             alt={tutor.name}
-            className="tw:w-14 tw:h-14 tw:rounded-full tw:overflow-hidden tw:shrink-0 tw:text-base"
+            placeholder="blank"
+            className="tw:w-14 tw:h-14 tw:rounded-full tw:overflow-hidden tw:shrink-0"
           />
         )}
         <div className="tw:min-w-0">

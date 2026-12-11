@@ -40,10 +40,10 @@ const spacesLeft = (a: Appointment) =>
 export const isBookable = (a: Appointment) => spacesLeft(a) !== 0
 
 /**
- * Step 2: month calendar of available dates for the chosen lesson type, with a
- * "next available" shortcut and the selected day's bookable slots beneath.
- * `appointments` is the visible month only; `nextAvailable` is the next bookable
- * lesson from today in any month.
+ * Step 2: month calendar of available dates for the chosen lesson type, with the
+ * selected day's bookable slots beside it. `appointments` is the visible month only;
+ * `nextAvailable` is the next bookable lesson from today in any month (none: nothing
+ * to book).
  */
 export function CalendarStep({
   appointments,
@@ -103,21 +103,6 @@ export function CalendarStep({
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-4">
-      {/* A quiet shortcut, only offered once the visitor has moved away from it. */}
-      {nextAvailable && dayKey(nextAvailable.start) !== selectedDay && (
-        <button
-          type="button"
-          onClick={() => {
-            const d = dayKey(nextAvailable.start)
-            onMonthChange(monthKey(d))
-            onSelectDay(d)
-          }}
-          className="tw:self-start tw:text-sm tw:text-link tw:hover:underline tw:rounded tw:cursor-pointer tw:outline-none tw:focus-visible:outline-2 tw:focus-visible:outline-link"
-        >
-          {config.get_text('apt_next_available')}: {config.format_dt(nextAvailable.start, 'full')} →
-        </button>
-      )}
-
       <div className="tw:grid tw:md:grid-cols-[minmax(280px,340px)_minmax(0,1fr)] tw:gap-4 tw:items-start">
         <MonthGrid
           month={month}
@@ -358,6 +343,9 @@ function DaySlots({
   }
 
   const busy = slots.length > BUSY_DAY
+  // Photos for every row or none: a column of blank avatars says nothing, but one
+  // tutor's face among blanks keeps the rows lined up.
+  const withPhotos = slots.some((a) => !!a.contractors[0]?.photo)
   const atTime = busy ? slots.filter((a) => a.start === time) : slots
 
   // With many lessons at once, a parent needs the best few first, not a wall of
@@ -484,6 +472,7 @@ function DaySlots({
               onBook={onBook}
               attendees={attendees}
               {...describe(apt)}
+              withPhoto={withPhotos}
               onTutor={onTutor}
             />
           ))}
@@ -510,11 +499,14 @@ function SlotRow({
   attendees,
   subject,
   tutor,
+  withPhoto,
   onTutor,
 }: SlotDescription & {
   apt: Appointment
   onBook: (apt: Appointment) => void
   attendees: Record<number, number[]> | null
+  /** Show the tutor's photo, or a blank avatar where they have none. */
+  withPhoto: boolean
   onTutor: (contractorId: number) => void
 }) {
   const config = useConfig()
@@ -541,7 +533,7 @@ function SlotRow({
           {config.format_duration(apt.finish, apt.start)}
         </div>
       </div>
-      {tutor && (
+      {tutor && withPhoto && (
         // Same action as the name link, so kept out of the tab order to avoid a
         // second stop for keyboard and screen reader users.
         <button
@@ -554,7 +546,8 @@ function SlotRow({
           <Photo
             src={tutor.photo ?? ''}
             alt={tutor.name}
-            className="tw:w-10 tw:h-10 tw:rounded-full tw:overflow-hidden tw:text-sm"
+            placeholder="blank"
+            className="tw:w-10 tw:h-10 tw:rounded-full tw:overflow-hidden"
           />
         </button>
       )}
@@ -577,7 +570,8 @@ function SlotRow({
           )}
         </div>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-1.5 tw:mt-1">
-          {apt.delivery && <DeliveryBadge mode={apt.delivery} />}
+          {/* In person goes without saying: the classroom is named below. */}
+          {apt.delivery === 'online' && <DeliveryBadge mode="online" />}
           {spacesBadge('tw:hidden tw:@lg:flex tw:shrink-0')}
         </div>
         <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:mt-1">

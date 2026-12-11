@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Combobox, type ComboboxItem } from '@/components/ui/Combobox'
 import { CheckIcon } from '@/components/ui/Icons'
 import { FIELD_BASE, FIELD_BORDER, FIELD_BORDER_ERROR, FIELD_LABEL } from '@/components/ui/fieldStyles'
+import { regionalText } from '@/lib/region'
 import { EnquiryForm } from './EnquiryForm'
 import { AvailabilityGrid, DAYS, PERIODS, dayName, timeKey, toPreferredTimes } from './AvailabilityGrid'
 
@@ -304,7 +305,7 @@ export function SubjectEnquiryFlow({
           {needsLocation && (
             <div className="tw:flex tw:flex-col tw:gap-1">
               <label htmlFor={`tcs-${uid}-req-loc`} className={FIELD_LABEL}>
-                {config.get_text('apt_address_label')}
+                {regionalText(config, 'apt_address_label')}
                 {!needsPostcode(delivery) && config.get_text('apt_optional')}
               </label>
               <input
@@ -312,7 +313,7 @@ export function SubjectEnquiryFlow({
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder={config.get_text('apt_address_placeholder')}
+                placeholder={regionalText(config, 'apt_address_placeholder')}
                 aria-invalid={submitted && locationMissing}
                 className={cx(
                   FIELD_BASE,
@@ -321,7 +322,7 @@ export function SubjectEnquiryFlow({
                 )}
               />
               {submitted && locationMissing && (
-                <p className="tw:text-xs tw:text-error">{config.get_text('apt_address_required')}</p>
+                <p className="tw:text-xs tw:text-error">{regionalText(config, 'apt_address_required')}</p>
               )}
             </div>
           )}
