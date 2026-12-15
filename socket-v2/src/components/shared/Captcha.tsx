@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useConfig } from '@/config/context'
 
 /** The message TutorCruncher's captcha frame posts: a token, or '' once it expires or fails. */
@@ -27,7 +27,8 @@ export function Captcha({ onToken }: { onToken: (token: string) => void }) {
   })()
   const frameOrigin = src?.origin
 
-  useEffect(() => {
+  // Listening before the frame can load, so a token it posts at once isn't missed.
+  useLayoutEffect(() => {
     if (!frameOrigin) return
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== frameOrigin || event.source !== frameRef.current?.contentWindow) return

@@ -206,13 +206,17 @@ export const STRINGS: Messages = {
   distance_away_miles: ({ distance }) => (distance === 1 ? '1 mile away' : `${distance} miles away`),
   // Inline account creation (guest booking)
   apt_your_details: 'Your details',
-  apt_guest_intro:
-    'Tell us who is booking and who the lesson is for. We will set up your account from these details.',
-  apt_your_name: 'Your name',
+  apt_guest_intro: 'Tell us who is booking and who the lesson is for. We will add you as a new client.',
+  apt_first_name: 'First name',
+  apt_last_name: 'Last name',
   apt_your_email: 'Email address',
   apt_your_phone: 'Phone number',
-  apt_student_name: "Student's name",
-  apt_student_help: 'Who is the lesson for?',
+  apt_lesson_for: 'Who is the lesson for?',
+  apt_lesson_for_me: 'Me',
+  apt_lesson_for_other: 'Someone else, such as my child',
+  apt_student_first_name: 'Their first name',
+  apt_student_last_name: 'Their last name',
+  apt_student_last_name_help: 'Leave blank if it is the same as yours.',
   apt_student_existing: 'Your students',
   apt_student_choose: 'Choose',
   apt_student_booked: 'Already booked',
@@ -222,11 +226,12 @@ export const STRINGS: Messages = {
   apt_booking_for: 'Booking for {student_name}',
   apt_have_account: 'Already have an account?',
   apt_sign_in_instead: 'Sign in',
-  apt_create_account_instead: 'Book as a new client',
   apt_field_required: 'This field is required',
   apt_email_invalid: 'Please enter a valid email address',
-  apt_account_created:
-    "We've created your account and emailed you a link to manage your bookings.",
+  apt_change_details: 'Change your details',
+  apt_guest_set_password:
+    "We've also emailed you a link to set a password. Once it's set, sign in here to see or cancel your bookings. If it doesn't arrive, use Forgot password when you sign in.",
+  apt_guest_next_time: 'Next time, sign in to book.',
   // Booking flow shell: stepper + summary rail
   apt_step_time: 'Day & time',
   apt_step_time_intro: 'Pick a day to see the available lesson times.',

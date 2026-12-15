@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { deliveryLabelKey } from '@/lib/delivery'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useConfig, useUrl } from '@/config/context'
@@ -36,11 +36,11 @@ const ALL_LESSONS: AppointmentSearch = { serviceId: null, delivery: null, classr
  * Appointments: search-first booking flow:
  *   1. SearchForm:   pick lesson type, then online or a classroom
  *   2. CalendarStep: month grid of available dates + day slot list
- *   3. BookingPanel: book a place for one of the signed-in client's students
+ *   3. BookingPanel: book a place for a signed-in client's student, or as a guest
  *
  * Anyone can browse the lessons; booking needs the client to sign in with
- * TutorCruncher (`AccountLine`), as guest booking isn't offered yet. Only the
- * booking step is routed (`#/appointment/:id`); search and calendar state live in
+ * TutorCruncher (`AccountLine`), unless the widget lets visitors book without
+ * signing in. Only the booking step is routed (`#/appointment/:id`); search and calendar state live in
  * the component.
  */
 export function Appointments() {
@@ -120,7 +120,7 @@ export function Appointments() {
 
   const aptMatch = stripped.match(/^appointment\/(\d+)/)
   const bookingId = aptMatch ? parseInt(aptMatch[1], 10) : null
-  const bookingApt: Appointment | null = useMemo(() => {
+  const foundApt: Appointment | null = useMemo(() => {
     if (bookingId === null) return null
     return (
       searchedAppointments.find((a) => a.id === bookingId) ??
@@ -129,6 +129,13 @@ export function Appointments() {
       null
     )
   }, [bookingId, searchedAppointments, monthQuery.data, allWindow.data])
+  // The lesson the checkout opened on. Booking its last place refreshes the lists, which
+  // then leave it out as full: the checkout keeps it, so its confirmation stays.
+  const [openedApt, setOpenedApt] = useState<Appointment | null>(null)
+  useEffect(() => {
+    if (foundApt) setOpenedApt(foundApt)
+  }, [foundApt])
+  const bookingApt = foundApt ?? (openedApt?.id === bookingId ? openedApt : null)
 
   const showsRequest = config.show_requests && stripped === 'request'
   // On the editor's preview: the search form is the widget as a visitor first sees it; the calendar and the booking

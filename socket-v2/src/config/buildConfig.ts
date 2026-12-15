@@ -77,7 +77,6 @@ export async function buildConfig(
     gtm_container_id: null,
     terms_url: null,
     auth_url: null,
-    manage_url: null,
   }
   const kind: WidgetKind = options?.kind ?? 'enquiry'
   const mode = modeFor(kind, widget.display)
@@ -120,6 +119,7 @@ export async function buildConfig(
     currency: { code: branch.currency, symbol: currencySymbol(branch.currency) },
     distance_units: branch.distance_units === 'km' ? 'km' : 'miles',
     auth_url: branch.auth_url ?? undefined,
+    guest_booking: kind === 'services' && options?.guest_booking === true,
     captcha_url: options?.captcha_url ?? undefined,
     // Lessons are invoiced as usual until TutorCruncher's payment stage; only
     // packages, still on the mock, take a card.

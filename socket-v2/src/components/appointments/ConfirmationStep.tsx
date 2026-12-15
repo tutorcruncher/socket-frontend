@@ -5,14 +5,21 @@ import { CalendarPlusIcon, CheckIcon } from '@/components/ui/Icons'
 import { downloadIcs } from '@/lib/ics'
 import { lessonPlace } from '@/lib/delivery'
 
-/** Final step: what was booked, what happens next, and a calendar invite. */
+/**
+ * Final step: what was booked, what happens next, and a calendar invite. A guest is
+ * now a client with no password: TutorCruncher's welcome email lets them set one,
+ * and they sign in to see their bookings and to book again.
+ */
 export function ConfirmationStep({
   apt,
   booking,
+  guestEmail,
   onDone,
 }: {
   apt: Appointment
   booking: ClientBooking
+  /** Set when a visitor booked without signing in. */
+  guestEmail?: string
   onDone: () => void
 }) {
   const config = useConfig()
@@ -40,7 +47,18 @@ export function ConfirmationStep({
         </p>
       )}
 
-      <p className="tw:text-sm tw:text-muted-dark">{config.get_text('apt_confirmed_email_plain')}</p>
+      <p className="tw:text-sm tw:text-muted-dark">
+        {guestEmail
+          ? config.get_text('apt_confirmed_email_plain_to', { email: guestEmail })
+          : config.get_text('apt_confirmed_email_plain')}
+      </p>
+
+      {guestEmail && (
+        <div className="tw:text-sm tw:text-muted-dark tw:max-w-md">
+          <p>{config.get_text('apt_guest_set_password')}</p>
+          <p className="tw:mt-1 tw:font-medium tw:text-primary">{config.get_text('apt_guest_next_time')}</p>
+        </div>
+      )}
 
       <div className="tw:flex tw:flex-wrap tw:justify-center tw:gap-2 tw:w-full">
         <Button

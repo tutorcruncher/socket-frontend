@@ -152,7 +152,7 @@ TutorCruncher serves; its local site key is Cloudflare's always-pass test key.
 | Core embed + config + design system | ✅ Done |
 | Tutors (grid/list, category and location filters, pagination, profile modal, contact form) | ✅ On TutorCruncher's API |
 | Enquiry (form from the widget's fields, inline or modal, Turnstile captcha, terms) | ✅ On TutorCruncher's API |
-| Lessons (search by lesson type and online/classroom, calendar, sign in to book, my bookings, cancel) | ✅ On TutorCruncher's API. Guest booking and paying at booking wait on TutorCruncher |
+| Lessons (search by lesson type and online/classroom, calendar, sign in or book as a guest, my bookings, cancel) | ✅ On TutorCruncher's API. Paying at booking waits on TutorCruncher |
 | Subject enquiry (subject, weekly preferred times, contact; inline or modal) | ✅ On TutorCruncher's API |
 | Packages (buy prepaid credit) | 🔨 UI on a mock layer: TutorCruncher has no packages API yet (ROADMAP §3.8) |
 | Bundle optimisation (preact, custom combobox, no Sentry) | ✅ Done |
@@ -163,8 +163,8 @@ API fields needed to unlock reviews / pricing / availability.
 
 ### Known follow-ups
 
-- **Guest booking and payments**: TutorCruncher sends `guest_booking` and `payment` as
-  null for now, so lessons are booked signed in and invoiced as usual.
+- **Payments**: TutorCruncher sends `payment` as null for now, so lessons, a guest's
+  included, are invoiced as usual.
 - **Component tests**: the tests cover pure logic only. Rendering flows (booking,
   enquiry submit) would need a DOM environment and Testing Library.
 - **Further bundle trimming**: per-mode code-split is intentionally skipped to keep the

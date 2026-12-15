@@ -66,9 +66,9 @@ export function Packages() {
         package: chosen.id,
         ...(guest
           ? {
-              client_name: guest.client_name,
-              client_email: guest.client_email,
-              client_phone: guest.client_phone || undefined,
+              client_name: `${guest.first_name} ${guest.last_name}`,
+              client_email: guest.email,
+              client_phone: guest.phone || undefined,
             }
           : {}),
       })
@@ -90,7 +90,7 @@ export function Packages() {
       const { data } = await api.post<PackageConfirmation>('package-confirm', {
         purchase_id: intentRef.current?.purchase_id,
         package: chosen.id,
-        client_email: guestRef.current?.client_email,
+        client_email: guestRef.current?.email,
         ...payment,
       })
       setConfirmation(data)
@@ -242,7 +242,7 @@ export function Packages() {
         {step === 'confirmed' && confirmation && (
           <PackageConfirmationStep
             confirmation={confirmation}
-            email={guestRef.current?.client_email ?? null}
+            email={guestRef.current?.email ?? null}
             onBuyAnother={() => {
               setChosen(null)
               setConfirmation(null)

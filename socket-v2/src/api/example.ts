@@ -16,6 +16,7 @@ import { distancesFrom, type Point } from '@/lib/classrooms'
 import type {
   Appointment,
   AppointmentListResponse,
+  BookingIntentResponse,
   BookingListResponse,
   CheckClientResponse,
   ClientBooking,
@@ -454,6 +455,50 @@ function bookAppointment(config: ResolvedConfig, body: Record<string, unknown>):
 }
 
 /**
+ * A guest's booking in the preview: `booking-intent` keeps what they typed under a
+ * made-up token and `booking-confirm` "books" it, in the page only. The address is
+ * never looked up, so the admin sees the booking as a new visitor would.
+ */
+const guestHolds = new Map<string, { appointment: number; student: string }>()
+
+function bookingIntent(config: ResolvedConfig, body: Record<string, unknown>): BookingIntentResponse | null {
+  const apt = lessons(config).find((a) => a.id === Number(body.appointment))
+  if (!apt) return null
+  const str = (k: string) => String(body[k] ?? '').trim()
+  const student = str('student_first_name')
+    ? `${str('student_first_name')} ${str('student_last_name') || str('last_name')}`
+    : `${str('first_name')} ${str('last_name')}`
+  const token = `preview-${bookingSeq++}`
+  guestHolds.set(token, { appointment: apt.id, student })
+  return {
+    booking_token: token,
+    amount: { amount: apt.price, currency: config.branch.currency },
+    expires_at: new Date(Date.now() + 20 * 60_000).toISOString(),
+  }
+}
+
+function bookingConfirm(config: ResolvedConfig, body: Record<string, unknown>): { booking: ClientBooking } | null {
+  const hold = guestHolds.get(String(body.booking_token))
+  const apt = hold && lessons(config).find((a) => a.id === hold.appointment)
+  if (!hold || !apt) return null
+  return {
+    booking: {
+      id: bookingSeq++,
+      appointment: {
+        id: apt.id,
+        topic: apt.topic,
+        start: apt.start,
+        finish: apt.finish,
+        service: { id: apt.service.id, name: apt.service.name },
+      },
+      student: { id: 0, name: hold.student },
+      can_cancel: true,
+      cancellation_deadline: null,
+    },
+  }
+}
+
+/**
  * The API, answered from example data. Nothing is ever sent: the test client's
  * bookings and a package's card payment are acted out in the page, and an enquiry
  * says it would be sent on the company's website.
@@ -505,6 +550,14 @@ export function exampleApi(config: ResolvedConfig, labels: PreviewLabels): Api {
       if (path === 'book-appointment') {
         const booked = bookAppointment(config, body)
         if (booked) return ok(booked as T, 201)
+      }
+      if (path === 'booking-intent') {
+        const hold = bookingIntent(config, body)
+        if (hold) return ok(hold as T, 201)
+      }
+      if (path === 'booking-confirm') {
+        const guestBooking = bookingConfirm(config, body)
+        if (guestBooking) return ok(guestBooking as T, 201)
       }
       const cancel = path.match(/^bookings\/(\d+)\/cancel$/)
       if (cancel) {

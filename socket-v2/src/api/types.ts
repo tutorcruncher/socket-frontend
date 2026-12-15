@@ -50,6 +50,11 @@ export interface ServicesConfig extends EnquiryFieldsConfig {
   show_requests: boolean
   request_categories: NamedRecord[]
   qual_levels: NamedRecord[]
+  /**
+   * The editor's "Let visitors book without signing in" tick. The branch's settings can
+   * override it, so the widget reads options' `guest_booking`, not this.
+   */
+  guest_booking: boolean
 }
 
 export interface EnquiryConfig extends EnquiryFieldsConfig {
@@ -81,8 +86,6 @@ export interface BranchOptions {
   terms_url: string | null
   /** A services widget's sign-in pop-up; null while the branch's Client login is off. */
   auth_url: string | null
-  /** Arrives with guest checkout. */
-  manage_url: string | null
 }
 
 export interface WidgetOptions {
@@ -90,8 +93,12 @@ export interface WidgetOptions {
   name: string
   config: WidgetConfig
   branch: BranchOptions
-  /** Filled by later release stages: guest checkout, payments, custom code. */
-  guest_booking: unknown | null
+  /**
+   * A services widget's: whether a visitor can book without signing in (the editor's
+   * tick, while the branch has Client signup and Client login on). Null for other kinds.
+   */
+  guest_booking: boolean | null
+  /** Filled by later release stages: payments, custom code. */
   payment: PaymentConfig | null
   custom: unknown | null
   /** The Turnstile captcha frame, on TutorCruncher's domain; null on the editor's preview page. */
@@ -292,6 +299,19 @@ export interface ClientBooking {
   can_cancel: boolean
   /** Null while the branch's clients can't cancel. */
   cancellation_deadline: string | null
+}
+
+/** POST booking-intent: a place held for a guest while they book it with `booking-confirm`. */
+export interface BookingIntentResponse {
+  booking_token: string
+  /** The lesson's price as the widget listed it. */
+  amount: { amount: string; currency: string }
+  expires_at: string
+}
+
+/** POST lookup-client: whether an email address is one of the company's clients. */
+export interface LookupClientResponse {
+  known: boolean
 }
 
 export interface BookingListResponse {
