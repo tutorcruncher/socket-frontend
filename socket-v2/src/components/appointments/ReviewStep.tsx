@@ -18,6 +18,7 @@ export function ReviewStep({
   requireTerms = true,
   onBack,
   onContinue,
+  children,
 }: {
   summary?: ReactNode
   /** Defaults to "Continue to payment"; the last step before booking says so instead. */
@@ -29,6 +30,8 @@ export function ReviewStep({
   requireTerms?: boolean
   onBack: () => void
   onContinue: () => void
+  /** Shown under the terms, above the buttons: a guest's captcha. */
+  children?: ReactNode
 }) {
   const config = useConfig()
   const [accepted, setAccepted] = useState(false)
@@ -84,6 +87,8 @@ export function ReviewStep({
           error={error}
         />
       )}
+
+      {children}
 
       <div className="tw:flex tw:gap-2 tw:pt-2 tw:border-t tw:border-default">
         <Button

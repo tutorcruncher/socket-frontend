@@ -10,7 +10,6 @@ const branch: BranchOptions = {
   gtm_container_id: null,
   terms_url: 'https://app.tutorcruncher.com/terms/',
   auth_url: null,
-  manage_url: null,
 }
 
 function options(kind: WidgetKind, config: WidgetOptions['config'] = {}): WidgetOptions {
@@ -107,6 +106,17 @@ describe('buildConfig', () => {
     expect(error).toBe('Unknown widget')
     expect(config.kind).toBe('enquiry')
     expect(config.currency.code).toBe('GBP')
+  })
+
+  it("lets a lessons widget take guests only when options say so, whatever the editor's tick", async () => {
+    const ticked = { guest_booking: true }
+    const on = await buildConfig('pk', {}, load({ ...options('services', ticked), guest_booking: true }))
+    expect(on.config.guest_booking).toBe(true)
+    // The branch's Client signup or Client login is off: options say false over the tick.
+    const off = await buildConfig('pk', {}, load({ ...options('services', ticked), guest_booking: false }))
+    expect(off.config.guest_booking).toBe(false)
+    const other = await buildConfig('pk', {}, load({ ...options('enquiry'), guest_booking: true }))
+    expect(other.config.guest_booking).toBe(false)
   })
 
   it('marks a preview', async () => {

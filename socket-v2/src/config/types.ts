@@ -108,6 +108,8 @@ export interface ResolvedConfig extends FormatHelpers {
   distance_units: 'miles' | 'km'
   /** A services widget's sign-in pop-up. */
   auth_url?: string
+  /** A services widget lets a visitor book without signing in, becoming a new client. */
+  guest_booking: boolean
   captcha_url?: string
   /** Arrives with TutorCruncher's payment stage; packages use the mock's meanwhile. */
   payment?: PaymentConfig

@@ -19,7 +19,8 @@ website. Its job is turning visitors into **enquiries and bookings**. Prioritise
 | Enquiry (form from the widget's fields, inline + modal + tutor contact, Turnstile captcha, terms) | ✅ verified vs TutorCruncher2 |
 | Subject enquiry with preferred times (§3.9) | ✅ verified vs TutorCruncher2 |
 | Packages: buy prepaid credit (§3.8) | 🔨 UI built, on mock: awaiting backend |
-| Pay at booking (§3.5), guest booking (§3.4) | ⏳ TutorCruncher sends `payment` and `guest_booking` as null: lessons are booked signed in and invoiced as usual |
+| Guest booking (§3.4) | ✅ On TutorCruncher's `booking-intent` and `booking-confirm` (tutorcruncher/TutorCruncher2#19214) |
+| Pay at booking (§3.5) | ⏳ TutorCruncher sends `payment` as null: lessons are invoiced as usual |
 | Lessons (lesson type + online/classroom search → month calendar → sign in → book; my bookings with cancel) | ✅ verified vs TutorCruncher2, including sign-in, booking and cancelling |
 | Routing (`hash` default, `memory` for plain enquiry; `history` removed) | ✅ |
 | Bundle size | ✅ ~99 kB gzip (preact/compat, custom Combobox, no Sentry SDK) |
@@ -199,58 +200,31 @@ than the search radius. Centres and home visits both require the client's postco
 
 ---
 
-### 3.4 Inline account creation (guest booking)  🔨 UI BUILT, AWAITING BACKEND
-**Status: frontend finished, running against the mock in `api/mock.ts` (`mockPost`).**
+### 3.4 Inline account creation (guest booking)  ✅ ON TUTORCRUNCHER
+**Status: on TutorCruncher's API (tutorcruncher/TutorCruncher2#19214).**
 
-**Problem.** The only way to book was the SSO popup: it throws the parent onto a
-different website mid-flow, which is the single biggest drop-off in the funnel. A
-first-time client has no account yet, so "Sign in to book" is a dead end for exactly
-the people we most want to convert.
+A Lessons widget whose editor ticks "Let visitors book without signing in" sends
+`guest_booking: true` in options, while the branch has Client signup and Client login
+on (options' value is the one to read: `config.guest_booking` is only the tick).
 
-**The good news:** the backend already does 90% of this. `POST /{key}/enquiry`
-**creates a client and a service recipient (student)** from `client_name`,
-`client_email`, `client_phone`, `service_recipient_name`. We need the same identity
-creation attached to a booking rather than an enquiry: a variant of an existing flow,
-not a new identity system. (Probed: no `/register`, `/signup` or `/clients` endpoint
-exists.)
+**Flow:** `details → review → confirmed`
+- **details**: the visitor's first and last name, email and optional phone, and who
+  the lesson is for: themselves, or someone else (their Student's first name, and a
+  last name that defaults to theirs). "Already have an account? Sign in" stays offered.
+- **review**: the summary, the terms when `branch.terms_url` is set, and the captcha.
+  **Confirm booking** posts `booking-intent` (holds the place for 20 minutes) and then
+  `booking-confirm` with its `booking_token` straight away.
+- **confirmed**: the confirmation email, a link in the welcome email to set a password
+  so they can sign in to see or cancel bookings, and that next time they sign in to book.
 
-**Requested endpoint**
-```jsonc
-// POST /{key}/book-appointment-guest    -> 201
-{
-  "appointment": 20744036,
-  "client_name": "Chris Stanlake",
-  "client_email": "chris@example.com",
-  "client_phone": "020 7946 0000",      // optional
-  "student_name": "Ada S",
-  "upstream_http_referrer": "https://agency.com/book"
-}
-```
-Behaviour: create (or match on email) the client, create the student, add them to the
-lesson, and email a magic link so they can manage bookings later. Should honour the
-same capacity rules as `book-appointment` and 400 with field errors on validation
-failure (the UI already renders per-field errors).
+**An address with an account is refused** with a 400 under `email`: a client's says to
+sign in, anyone else's (a tutor's, an admin's) to contact the company. The message is
+shown on the review step with "Change your details"; the next captcha token asks
+`lookup-client`, and Sign in is offered only when it says the address is a client's.
+Other field errors go back to the details step on their fields. A 409 (full, or can't
+be booked), 410 (start again) or 429 (too many attempts) shows TutorCruncher's message.
 
-**Built against this:** guest form is the *default* path with "Already have an
-account? Sign in" falling back to SSO; required-field + email validation; pending
-state; and a confirmation that tells them the account was created.
-
-**No account step before browsing.** An earlier build opened on "Do you already
-have an account?" with an email lookup. It was removed: it put a form in front of
-every visitor, did not actually sign existing clients in (they still went through
-SSO), discarded the email a new client typed, and needed a `lookup-client` endpoint
-that reveals which emails are clients. The flow now opens on search; "Already a
-client? Sign in" is offered on the search form, the calendar and the details step,
-and the backend matches a guest's email to an existing client at booking.
-
-**Demo sign-in.** With `VITE_USE_MOCK_API` on, "Sign in" skips the SSO popup and
-signs in as a mock client (two students, one saved card, one upcoming lesson), so
-the signed-in path can be demoed without a TutorCruncher login.
-
-**Follow-ups worth considering:** reCAPTCHA on this endpoint (it's unauthenticated,
-see §2.1), and rate limiting per email/IP.
-
----
+There is no manage page or manage token: a guest manages bookings by signing in.
 
 ### 3.5 Payment at booking  🔨 UI BUILT, AWAITING BACKEND
 **Status: full checkout built and running against the mock. Flip

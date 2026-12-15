@@ -93,7 +93,8 @@ async function draw(msg: PreviewMessage) {
     config: msg.config ?? {},
     // The preview runs no company code and signs nobody in.
     branch: { ...msg.branch, gtm_container_id: null, auth_url: null },
-    guest_booking: null,
+    // The editor's tick: it refuses to save it unless the branch takes guests.
+    guest_booking: msg.kind === 'services' ? !!msg.config?.guest_booking : null,
     payment: null,
     custom: null,
     captcha_url: null,
